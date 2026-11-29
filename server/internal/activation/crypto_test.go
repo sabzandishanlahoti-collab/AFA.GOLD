@@ -53,5 +53,3 @@ func TestRejectsNonP256AndMalformedChallenge(t *testing.T) {
 	if _, _, err := ParseDevicePublicKey(base64.StdEncoding.EncodeToString(der)); err == nil { t.Fatal("non-P256 key accepted") }
 	if _, err := ChallengeMessage("id", []byte("short")); err == nil { t.Fatal("short nonce accepted") }
 }
-
-func DeviceThumbprint(der []byte) [32]byte { return sha256.Sum256(der) }
