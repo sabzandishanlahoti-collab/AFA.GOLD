@@ -1107,7 +1107,9 @@ private fun TradeHistoryPanel(history: TradeHistory?, loadError: Throwable?) {
         else -> null
     }
     val filter = TradeHistoryFilter(side = sideFilter)
-    val summary = history?.summary(filter)
+    val summaryResult = runCatching { history?.summary(filter) }
+    val summary = summaryResult.getOrNull()
+    val safeDeals = runCatching { history?.filter(filter)?.take(20).orEmpty() }.getOrDefault(emptyList())
     val number = java.text.DecimalFormat("+#,##0.00;-#,##0.00;0.00")
     fun money(value: BigDecimal): String = number.format(value)
     val dateFormat = remember { SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US) }
@@ -1162,7 +1164,7 @@ private fun TradeHistoryPanel(history: TradeHistory?, loadError: Throwable?) {
                     StatusLine("AVERAGE NET / DEAL", money(averageNet), Muted)
                     StatusLine("PROFITABLE DEAL SHARE", profitableShare, Muted)
                     HorizontalDivider(color = Copper.copy(alpha = 0.3f))
-                    val deals = history!!.filter(filter).take(20)
+                    val deals = safeDeals
                     if (deals.isEmpty()) {
                         Text("NO CLOSED DEALS RECORDED", color = Muted, fontSize = 10.sp)
                     } else {
