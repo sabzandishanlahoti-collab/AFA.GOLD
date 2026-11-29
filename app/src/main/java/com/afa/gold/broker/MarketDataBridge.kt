@@ -1,6 +1,9 @@
 package com.afa.gold.broker
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -39,6 +42,7 @@ class ReadOnlyHttpQuoteBridge(
     override suspend fun quote(): MarketDataState = withContext(Dispatchers.IO) {
         var connection: HttpURLConnection? = null
         try {
+            currentCoroutineContext().ensureActive()
             val encodedSymbol = URLEncoder.encode(expectedSymbol, StandardCharsets.UTF_8.name())
             val url = URL(validatedBaseUrl.toExternalForm().trimEnd('/') + "/v1/quote?symbol=" + encodedSymbol)
             connection = (url.openConnection() as HttpURLConnection).apply {
@@ -46,24 +50,43 @@ class ReadOnlyHttpQuoteBridge(
                 instanceFollowRedirects = false
                 connectTimeout = connectTimeoutMillis
                 readTimeout = readTimeoutMillis
+                useCaches = false
                 setRequestProperty("Accept", "application/json")
                 setRequestProperty("Authorization", "Bearer " + bearerToken)
                 setRequestProperty("Cache-Control", "no-store")
+                setRequestProperty("Pragma", "no-cache")
             }
-            if (connection.responseCode !in 200..299) return@withContext MarketDataState.Disconnected
-            val body = connection.inputStream.bufferedReader().use { reader ->
+
+            val status = connection.responseCode
+            currentCoroutineContext().ensureActive()
+            if (status !in 200..299) {
+                // Drain/close the error stream too; disconnect alone is not a reliable
+                // substitute for releasing a response body on every HttpURLConnection.
+                connection.errorStream?.use { stream ->
+                    val buffer = ByteArray(512)
+                    while (stream.read(buffer) >= 0) currentCoroutineContext().ensureActive()
+                }
+                return@withContext MarketDataState.Disconnected
+            }
+
+            val body = connection.inputStream.bufferedReader(StandardCharsets.UTF_8).use { reader ->
                 val bounded = StringBuilder()
                 val buffer = CharArray(1024)
                 var total = 0
                 while (true) {
+                    currentCoroutineContext().ensureActive()
                     val count = reader.read(buffer)
                     if (count < 0) break
                     total += count
-                    if (total > MAX_RESPONSE_CHARS) throw IllegalArgumentException("Bridge response too large.")
+                    if (total > MAX_RESPONSE_CHARS) {
+                        throw IllegalArgumentException("Bridge response too large.")
+                    }
                     bounded.append(buffer, 0, count)
                 }
                 bounded.toString()
             }
+
+            currentCoroutineContext().ensureActive()
             val json = JSONObject(body)
             if (!json.optBoolean("connected", false)) return@withContext MarketDataState.Disconnected
             val symbol = json.optString("symbol", "")
@@ -78,6 +101,9 @@ class ReadOnlyHttpQuoteBridge(
                 check.spread ?: return@withContext MarketDataState.Rejected(QuoteRejection.INVALID_PRICE),
                 if (timestamp > now) 0L else now - timestamp, timestamp
             )
+        } catch (cancelled: CancellationException) {
+            // Never turn lifecycle cancellation into a normal Disconnected result.
+            throw cancelled
         } catch (_: Exception) {
             MarketDataState.Disconnected
         } finally {
