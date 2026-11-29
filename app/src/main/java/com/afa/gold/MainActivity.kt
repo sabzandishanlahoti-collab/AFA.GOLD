@@ -41,6 +41,9 @@ import com.afa.gold.core.PortfolioProfitSummary
 import com.afa.gold.core.PaperTradingEngine
 import com.afa.gold.core.PositionMarketQuote
 import com.afa.gold.core.SignalEvaluation
+import com.afa.gold.core.EngineName
+import com.afa.gold.core.EngineApproval
+import com.afa.gold.core.EngineReport
 import java.io.File
 import java.math.BigDecimal
 import java.text.SimpleDateFormat
@@ -814,7 +817,8 @@ private fun TradeHistoryPanel(history: TradeHistory?, loadError: Throwable?) {
 
 @Composable
 private fun SignalCenterPanel(evaluation: SignalEvaluation?) {
-    val engines = listOf("FLOW", "LIQUIDITY", "STRUCTURE", "VOLATILITY", "SNIPER", "RISK")
+    val engines = EngineName.entries
+    val reportByEngine = evaluation?.engineReports?.associateBy { it.engine }.orEmpty()
     val candidate = evaluation?.candidate
     val isExpired = candidate != null && System.currentTimeMillis() >= candidate.expiresAtMillis
     Card(
@@ -857,7 +861,7 @@ private fun SignalCenterPanel(evaluation: SignalEvaluation?) {
             SectionHeading("AFA DECISION DESK", "6 CORE MODULES")
             engines.chunked(2).forEach { pair ->
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    pair.forEach { engine -> EngineCard(engine, Modifier.weight(1f)) }
+                    pair.forEach { engine -> EngineCard(engine.name, reportByEngine[engine], Modifier.weight(1f)) }
                 }
             }
             Text("Signal validation does not execute an order. Manual paper orders remain separate.", color = Muted, fontSize = 9.sp)
@@ -866,7 +870,23 @@ private fun SignalCenterPanel(evaluation: SignalEvaluation?) {
 }
 
 @Composable
-private fun EngineCard(name: String, modifier: Modifier = Modifier) {
+private fun EngineCard(
+    name: String,
+    report: EngineReport? = null,
+    modifier: Modifier = Modifier
+) {
+    val status = when {
+        report == null -> "WAITING FOR REPORT"
+        !report.isValid -> "INVALID REPORT"
+        report.approval == EngineApproval.APPROVE -> "APPROVED"
+        report.approval == EngineApproval.REJECT -> "REJECTED"
+        else -> "REVIEW REQUIRED"
+    }
+    val statusColor = when (report?.approval) {
+        EngineApproval.APPROVE -> Color(0xFF48C78E)
+        EngineApproval.REJECT -> Color(0xFFE07A63)
+        else -> Muted
+    }
     Card(
         modifier = modifier,
         shape = RoundedCornerShape(12.dp),
@@ -877,7 +897,10 @@ private fun EngineCard(name: String, modifier: Modifier = Modifier) {
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Text(name, color = Gold, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
-            Text("STANDBY", color = Muted, fontSize = 10.sp, letterSpacing = 1.sp)
+            Text(status, color = statusColor, fontSize = 9.sp, letterSpacing = 0.4.sp)
+            if (!report?.summary.isNullOrBlank()) {
+                Text(report!!.summary, color = Muted, fontSize = 9.sp)
+            }
         }
     }
 }

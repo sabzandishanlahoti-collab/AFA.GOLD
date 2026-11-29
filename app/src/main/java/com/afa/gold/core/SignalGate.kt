@@ -37,7 +37,8 @@ data class SignalEvaluation(
     val accepted: Boolean,
     val candidate: SignalCandidate? = null,
     val rejection: SignalRejection = SignalRejection.NONE,
-    val rewardToRisk: BigDecimal? = null
+    val rewardToRisk: BigDecimal? = null,
+    val engineReports: List<EngineReport> = emptyList()
 )
 
 /**
@@ -62,31 +63,31 @@ class SignalGate(
         expectedSymbol: String = "XAUUSD",
         nowMillis: Long
     ): SignalEvaluation {
-        if (candidate == null) return reject(SignalRejection.NO_CANDIDATE)
+        if (candidate == null) return reject(SignalRejection.NO_CANDIDATE, reports)
         if (DecisionCore().evaluate(reports) != Decision.APPROVED_FOR_RISK_CHECK) {
-            return reject(SignalRejection.ENGINE_CONSENSUS_FAILED)
+            return reject(SignalRejection.ENGINE_CONSENSUS_FAILED, reports)
         }
         val quoteCheck = marketDataGuard.validate(quote, expectedSymbol, nowMillis)
-        if (!quoteCheck.accepted) return reject(SignalRejection.INVALID_MARKET_QUOTE)
-        val activeQuote = quote ?: return reject(SignalRejection.INVALID_MARKET_QUOTE)
+        if (!quoteCheck.accepted) return reject(SignalRejection.INVALID_MARKET_QUOTE, reports)
+        val activeQuote = quote ?: return reject(SignalRejection.INVALID_MARKET_QUOTE, reports)
         if (!candidate.symbol.equals(expectedSymbol, ignoreCase = true) ||
             !activeQuote.symbol.equals(candidate.symbol, ignoreCase = true)
-        ) return reject(SignalRejection.WRONG_SYMBOL)
+        ) return reject(SignalRejection.WRONG_SYMBOL, reports)
         if (candidate.createdAtMillis <= 0L || candidate.expiresAtMillis <= candidate.createdAtMillis ||
             candidate.expiresAtMillis - candidate.createdAtMillis > maximumLifetimeMillis
-        ) return reject(SignalRejection.INVALID_TIME_WINDOW)
+        ) return reject(SignalRejection.INVALID_TIME_WINDOW, reports)
         if (nowMillis < candidate.createdAtMillis || nowMillis >= candidate.expiresAtMillis) {
-            return reject(SignalRejection.SIGNAL_EXPIRED)
+            return reject(SignalRejection.SIGNAL_EXPIRED, reports)
         }
         if (candidate.rationale.isBlank() || candidate.entryPrice <= BigDecimal.ZERO ||
             candidate.stopLoss <= BigDecimal.ZERO || candidate.takeProfit <= BigDecimal.ZERO
-        ) return reject(SignalRejection.INVALID_LEVELS)
+        ) return reject(SignalRejection.INVALID_LEVELS, reports)
 
         val executableEntry = BigDecimal.valueOf(
             if (candidate.side == PositionSide.LONG) activeQuote.ask else activeQuote.bid
         )
         if (candidate.entryPrice.compareTo(executableEntry) != 0) {
-            return reject(SignalRejection.ENTRY_NOT_CURRENT_EXECUTABLE_PRICE)
+            return reject(SignalRejection.ENTRY_NOT_CURRENT_EXECUTABLE_PRICE, reports)
         }
 
         val risk: BigDecimal
@@ -99,15 +100,15 @@ class SignalGate(
             reward = candidate.entryPrice - candidate.takeProfit
         }
         if (risk <= BigDecimal.ZERO || reward <= BigDecimal.ZERO) {
-            return reject(SignalRejection.INVALID_LEVELS)
+            return reject(SignalRejection.INVALID_LEVELS, reports)
         }
         val ratio = reward.divide(risk, MathContext.DECIMAL64)
         if (ratio < minimumRewardToRisk) {
-            return reject(SignalRejection.INSUFFICIENT_REWARD_TO_RISK)
+            return reject(SignalRejection.INSUFFICIENT_REWARD_TO_RISK, reports)
         }
-        return SignalEvaluation(true, candidate, SignalRejection.NONE, ratio)
+        return SignalEvaluation(true, candidate, SignalRejection.NONE, ratio, reports)
     }
 
-    private fun reject(reason: SignalRejection) =
-        SignalEvaluation(false, rejection = reason)
+    private fun reject(reason: SignalRejection, reports: List<EngineReport>) =
+        SignalEvaluation(false, rejection = reason, engineReports = reports)
 }
