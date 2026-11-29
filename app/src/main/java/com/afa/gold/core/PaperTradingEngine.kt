@@ -28,6 +28,13 @@ data class PaperTradingConfig(
             require(it.contractMultiplier.compareTo(contractMultiplier) == 0) {
                 "Configured contract multiplier must match instrument metadata"
             }
+            require(
+                it.tickValuePerLot.divide(it.tickSize, java.math.MathContext.DECIMAL128)
+                    .compareTo(contractMultiplier) == 0
+            ) { "Tick value / tick size must match the configured price multiplier" }
+            require(currency.trim().equals(it.quoteCurrency.trim(), ignoreCase = true)) {
+                "Account currency must match quote currency until FX conversion is configured"
+            }
         }
     }
 }
@@ -153,7 +160,7 @@ class PaperTradingEngine(
         if (!validQuote(quote) || timestampMillis < 0) return result(PaperTradingError.INVALID_QUOTE)
         val position = book.openPositions.firstOrNull { it.id == positionId }
             ?: return result(PaperTradingError.POSITION_NOT_FOUND)
-        val valuation = profitCalculator.calculate(position, quote, config.contractMultiplier)
+        val valuation = calculateProfit(position, quote)
             ?: return result(PaperTradingError.INVALID_QUOTE)
 
         val exitCommission = config.commissionPerLotPerSide.multiply(position.remainingVolume)
@@ -239,7 +246,7 @@ class PaperTradingEngine(
             val symbol = position.symbol
             val quote = symbol?.let(quoteBySymbol::get)
             val valuation = quote?.let {
-                profitCalculator.calculate(position, it, config.contractMultiplier)
+                calculateProfit(position, it)
             }
             val closingCosts = if (valuation != null) {
                 config.commissionPerLotPerSide.multiply(position.remainingVolume) +
@@ -255,6 +262,10 @@ class PaperTradingEngine(
             openPositionCount = book.openPositions.size
         )
     }
+
+    private fun calculateProfit(position: Position, quote: PositionMarketQuote): PositionProfitResult? =
+        config.instrumentSpec?.let { profitCalculator.calculate(position, quote, it) }
+            ?: profitCalculator.calculate(position, quote, config.contractMultiplier)
 
     private fun validQuote(quote: PositionMarketQuote): Boolean =
         quote.bid > BigDecimal.ZERO && quote.ask >= quote.bid

@@ -79,4 +79,24 @@ class PositionProfitCalculatorTest {
             amount("100")
         ))
     }
+    @Test
+    fun instrumentMetadataUsesTickValuePerLotAndTickSize() {
+        val instrument = PaperInstrumentSpec(
+            symbol = "XAUUSD",
+            contractMultiplier = amount("100"),
+            volumeMinimum = amount("0.01"),
+            volumeMaximum = amount("10"),
+            volumeStep = amount("0.01"),
+            tickSize = amount("0.01"),
+            tickValuePerLot = amount("1"),
+            quoteCurrency = "USD"
+        )
+        val result = PositionProfitCalculator().calculate(
+            position(PositionSide.LONG),
+            PositionMarketQuote(amount("2010.00"), amount("2011.00")),
+            instrument
+        )!!
+        assertDecimal("100", result.grossProfitLoss)
+    }
+
 }

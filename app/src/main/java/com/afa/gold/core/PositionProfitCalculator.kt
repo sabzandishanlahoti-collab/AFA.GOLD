@@ -1,6 +1,7 @@
 package com.afa.gold.core
 
 import java.math.BigDecimal
+import java.math.MathContext
 
 data class PositionMarketQuote(
     val bid: BigDecimal,
@@ -52,4 +53,14 @@ class PositionProfitCalculator {
             netProfitLoss = net
         )
     }
+    fun calculate(
+        position: Position,
+        quote: PositionMarketQuote,
+        instrument: PaperInstrumentSpec
+    ): PositionProfitResult? {
+        if (instrument.tickSize <= BigDecimal.ZERO || instrument.tickValuePerLot <= BigDecimal.ZERO) return null
+        val valuePerPriceUnit = instrument.tickValuePerLot.divide(instrument.tickSize, MathContext.DECIMAL128)
+        return calculate(position, quote, valuePerPriceUnit)
+    }
+
 }
