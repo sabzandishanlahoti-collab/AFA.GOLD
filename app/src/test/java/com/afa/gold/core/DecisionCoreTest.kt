@@ -8,10 +8,25 @@ class DecisionCoreTest {
     private val validReports = EngineName.entries.map {
         EngineReport(it, "${it.name} report valid", true)
     }
+    private val approvedReports = validReports.map {
+        it.copy(approval = EngineApproval.APPROVE)
+    }
 
     @Test
-    fun completeUniqueValidReportsRequireManualReview() {
+    fun completeValidReportsWithoutExplicitApprovalRequireReview() {
         assertEquals(Decision.REVIEW_REQUIRED, core.evaluate(validReports))
+    }
+
+    @Test
+    fun everyEngineMustExplicitlyApproveBeforeRiskCheck() {
+        assertEquals(Decision.APPROVED_FOR_RISK_CHECK, core.evaluate(approvedReports))
+    }
+
+    @Test
+    fun oneRejectedEngineBlocksConsensus() {
+        val rejected = approvedReports.toMutableList()
+        rejected[2] = rejected[2].copy(approval = EngineApproval.REJECT)
+        assertEquals(Decision.WAIT, core.evaluate(rejected))
     }
 
     @Test
@@ -27,14 +42,14 @@ class DecisionCoreTest {
 
     @Test
     fun invalidEngineFailsClosed() {
-        val invalid = validReports.toMutableList()
+        val invalid = approvedReports.toMutableList()
         invalid[2] = invalid[2].copy(isValid = false)
         assertEquals(Decision.WAIT, core.evaluate(invalid))
     }
 
     @Test
     fun blankSummaryFailsClosed() {
-        val blank = validReports.toMutableList()
+        val blank = approvedReports.toMutableList()
         blank[1] = blank[1].copy(summary = " ")
         assertEquals(Decision.WAIT, core.evaluate(blank))
     }
