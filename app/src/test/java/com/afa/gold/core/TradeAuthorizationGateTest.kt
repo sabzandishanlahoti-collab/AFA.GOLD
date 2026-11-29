@@ -163,4 +163,40 @@ class TradeAuthorizationGateTest {
         assertEquals(amount("0.15"), result.approvedVolume)
     }
 
+
+    @Test fun sizedAuthorizationChecksEngineConsensusBeforeVolumeCalculation() {
+        val pendingReports = reports.mapIndexed { index, report ->
+            if (index == 0) report.copy(approval = EngineApproval.PENDING) else report
+        }
+        val invalidSizing = VolumeSizingRequest(
+            riskBudget = amount("0"),
+            lossPerLotAtStop = amount("0"),
+            volumeStep = amount("0"),
+            minimumVolume = amount("0"),
+            maximumVolume = amount("0")
+        )
+        val result = gate.evaluateSized(
+            pendingReports, PositionSide.LONG, "PENDING1", invalidSizing,
+            risk(), PositionBook()
+        )
+        assertFalse(result.authorized)
+        assertEquals(AuthorizationRejection.ENGINE_REVIEW_FAILED, result.rejection)
+    }
+
+    @Test fun sizedAuthorizationRejectsInvalidRiskLimitsBeforeSizing() {
+        val sizing = VolumeSizingRequest(
+            riskBudget = amount("100"),
+            lossPerLotAtStop = amount("250"),
+            volumeStep = amount("0.01"),
+            minimumVolume = amount("0.01"),
+            maximumVolume = amount("1.00")
+        )
+        val result = gate.evaluateSized(
+            reports, PositionSide.LONG, "BADRISK1", sizing,
+            risk(maxVolume = "0"), PositionBook()
+        )
+        assertFalse(result.authorized)
+        assertEquals(AuthorizationRejection.RISK_NOT_APPROVED, result.rejection)
+    }
+
 }
