@@ -25,6 +25,7 @@ class ReadOnlyQuotePollingSession(
     suspend fun collect(onState: (MarketDataState) -> Unit) {
         onState(MarketDataState.Disconnected)
         while (true) {
+            val cycleStartedNanos = System.nanoTime()
             val result = try {
                 bridge.quote()
             } catch (cancelled: CancellationException) {
@@ -33,7 +34,9 @@ class ReadOnlyQuotePollingSession(
                 MarketDataState.Disconnected
             }
             onState(pipeline.refresh(result, System.currentTimeMillis()))
-            delay(intervalMillis)
+            val elapsedMillis = (System.nanoTime() - cycleStartedNanos) / 1_000_000L
+            val remainingMillis = intervalMillis - elapsedMillis
+            if (remainingMillis > 0L) delay(remainingMillis)
         }
     }
 }
