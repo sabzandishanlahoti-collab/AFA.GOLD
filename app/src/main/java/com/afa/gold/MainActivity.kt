@@ -152,6 +152,7 @@ fun AfaGoldScreen(
     val historyLoad = remember(context) {
         runCatching { TradeHistoryStore(File(context.filesDir, "trade-history.afa")).load() }
     }
+    var selectedWorkspace by remember { mutableStateOf("CHART") }
 
     MaterialTheme {
         Column(
@@ -177,33 +178,32 @@ fun AfaGoldScreen(
                 }
             }
 
-            ChartPanel(displayedMarketState, displayedTickSnapshot)
-            StatusPanel(displayedMarketState, brokerSnapshot)
-            AccountPanel(accountMetrics, floatingProfit, brokerSnapshot?.account)
-            OpenPositionsPanel(positionBook, floatingProfit, brokerSnapshot?.positions)
-            TradeHistoryPanel(historyLoad.getOrNull(), historyLoad.exceptionOrNull())
-
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SectionHeading("AFA ENGINE DESK", "6 CORE MODULES")
-                val engines = listOf(
-                    "FLOW", "LIQUIDITY",
-                    "STRUCTURE", "VOLATILITY",
-                    "SNIPER", "RISK"
-                )
-                engines.chunked(2).forEach { pair ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        pair.forEach { engine ->
-                            EngineCard(engine, Modifier.weight(1f))
+            when (selectedWorkspace) {
+                "CHART" -> {
+                    ChartPanel(displayedMarketState, displayedTickSnapshot)
+                    StatusPanel(displayedMarketState, brokerSnapshot)
+                }
+                "TRADE" -> {
+                    AccountPanel(accountMetrics, floatingProfit, brokerSnapshot?.account)
+                    OpenPositionsPanel(positionBook, floatingProfit, brokerSnapshot?.positions)
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SectionHeading("AFA ENGINE DESK", "6 CORE MODULES")
+                        val engines = listOf("FLOW", "LIQUIDITY", "STRUCTURE", "VOLATILITY", "SNIPER", "RISK")
+                        engines.chunked(2).forEach { pair ->
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                pair.forEach { engine -> EngineCard(engine, Modifier.weight(1f)) }
+                            }
                         }
                     }
                 }
+                "HISTORY" -> TradeHistoryPanel(historyLoad.getOrNull(), historyLoad.exceptionOrNull())
+                "ACCOUNT" -> {
+                    StatusPanel(displayedMarketState, brokerSnapshot)
+                    AccountPanel(accountMetrics, floatingProfit, brokerSnapshot?.account)
+                    BrokerConnectionSettings()
+                }
             }
-
-            BrokerConnectionSettings()
-            TradingWorkspaceNav()
+            TradingWorkspaceNav(selectedWorkspace) { selectedWorkspace = it }
             Text(
                 "FOUNDATION BUILD  •  LIVE FEED OFF  •  ORDER ROUTING OFF",
                 color = Muted,
@@ -594,8 +594,7 @@ private fun StatusLine(label: String, value: String, valueColor: Color) {
 
 
 @Composable
-private fun TradingWorkspaceNav() {
-    var selected by remember { mutableStateOf("CHART") }
+private fun TradingWorkspaceNav(selected: String, onSelect: (String) -> Unit) {
     val tabs = listOf("CHART", "TRADE", "HISTORY", "ACCOUNT")
     Column(
         modifier = Modifier.fillMaxWidth()
@@ -611,7 +610,7 @@ private fun TradingWorkspaceNav() {
             tabs.forEach { tab ->
                 val active = selected == tab
                 TextButton(
-                    onClick = { selected = tab },
+                    onClick = { onSelect(tab) },
                     colors = ButtonDefaults.textButtonColors(
                         contentColor = if (active) Gold else Muted
                     )
