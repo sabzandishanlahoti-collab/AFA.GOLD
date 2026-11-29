@@ -1,0 +1,108 @@
+package com.afa.gold.core
+
+import java.math.BigDecimal
+import org.junit.Assert.*
+import org.junit.Test
+
+class TradeAuthorizationGateTest {
+    private val gate = TradeAuthorizationGate()
+    private val reports = EngineName.entries.map {
+        EngineReport(it, "${it.name} approved", true)
+    }
+    private fun amount(value: String) = BigDecimal(value)
+    private fun risk(
+        mode: AccountMode = AccountMode.HEDGING,
+        approved: Boolean = true,
+        maxVolume: String = "0.20",
+        maxPositions: Int = 4,
+        maxAggregate: String = "0.50"
+    ) = RiskApproval(approved, mode, amount(maxVolume), maxPositions, amount(maxAggregate))
+    private fun proposal(id: String = "P1", side: PositionSide = PositionSide.LONG, volume: String = "0.10") =
+        TradeProposal(side, amount(volume), id)
+
+    @Test fun allSixEnginesAndRiskApprovalAuthorizeWithinApprovedSize() {
+        val result = gate.evaluate(reports, proposal(), risk(), PositionBook())
+        assertTrue(result.authorized)
+        assertEquals(amount("0.10"), result.approvedVolume)
+    }
+
+    @Test fun missingOrInvalidEngineReportBlocksAuthorization() {
+        val result = gate.evaluate(reports.dropLast(1), proposal(), risk(), PositionBook())
+        assertFalse(result.authorized)
+        assertEquals(AuthorizationRejection.ENGINE_REVIEW_FAILED, result.rejection)
+    }
+
+    @Test fun riskEngineMustExplicitlyApprove() {
+        val result = gate.evaluate(reports, proposal(), risk(approved = false), PositionBook())
+        assertEquals(AuthorizationRejection.RISK_NOT_APPROVED, result.rejection)
+    }
+
+    @Test fun requestedVolumeCannotExceedRiskEngineApprovedMaximum() {
+        val result = gate.evaluate(reports, proposal(volume = "0.21"), risk(maxVolume = "0.20"), PositionBook())
+        assertEquals(AuthorizationRejection.POSITION_VOLUME_EXCEEDED, result.rejection)
+    }
+
+    @Test fun totalPositionCountIsBoundedByRiskApproval() {
+        var book = PositionBook()
+        repeat(2) { index ->
+            val command = PositionCommand(
+                operation = TradeOperation.OPEN_LONG,
+                positionId = "OLD$index",
+                volume = amount("0.10"),
+                entryPrice = amount("2650"),
+                timestampMillis = index.toLong()
+            )
+            book = book.execute(command, AccountMode.HEDGING).book
+        }
+        val result = gate.evaluate(reports, proposal(), risk(maxPositions = 2), book)
+        assertEquals(AuthorizationRejection.POSITION_LIMIT_REACHED, result.rejection)
+    }
+
+    @Test fun aggregateVolumeIsBoundedBeforeAuthorization() {
+        val command = PositionCommand(
+            operation = TradeOperation.OPEN_SHORT,
+            positionId = "OLD",
+            volume = amount("0.15"),
+            entryPrice = amount("2650"),
+            timestampMillis = 1L
+        )
+        val book = PositionBook().execute(command, AccountMode.HEDGING).book
+        val result = gate.evaluate(reports, proposal(volume = "0.10"), risk(maxAggregate = "0.20"), book)
+        assertEquals(AuthorizationRejection.AGGREGATE_VOLUME_EXCEEDED, result.rejection)
+    }
+
+    @Test fun hedgingMustBeVerifiedBeforeOppositeSideCanBeAuthorized() {
+        val command = PositionCommand(
+            operation = TradeOperation.OPEN_LONG,
+            positionId = "OLD",
+            volume = amount("0.10"),
+            entryPrice = amount("2650"),
+            timestampMillis = 1L
+        )
+        val book = PositionBook().execute(command, AccountMode.HEDGING).book
+        val result = gate.evaluate(
+            reports, proposal(side = PositionSide.SHORT),
+            risk(mode = AccountMode.UNKNOWN), book
+        )
+        assertEquals(AuthorizationRejection.ACCOUNT_MODE_UNVERIFIED, result.rejection)
+    }
+
+    @Test fun nettingAccountCannotAuthorizeIndependentSecondPosition() {
+        val command = PositionCommand(
+            operation = TradeOperation.OPEN_LONG,
+            positionId = "OLD",
+            volume = amount("0.10"),
+            entryPrice = amount("2650"),
+            timestampMillis = 1L
+        )
+        val book = PositionBook().execute(command, AccountMode.NETTING).book
+        val result = gate.evaluate(reports, proposal(), risk(mode = AccountMode.NETTING), book)
+        assertEquals(AuthorizationRejection.NETTING_MODE_REQUIRES_SINGLE_POSITION, result.rejection)
+    }
+
+    @Test fun rejectedAuthorizationDoesNotMutatePositionBook() {
+        val book = PositionBook()
+        gate.evaluate(reports, proposal(volume = "0.30"), risk(maxVolume = "0.20"), book)
+        assertTrue(book.openPositions.isEmpty())
+    }
+}
