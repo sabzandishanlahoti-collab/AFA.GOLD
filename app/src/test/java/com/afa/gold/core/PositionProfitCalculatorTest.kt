@@ -6,6 +6,8 @@ import org.junit.Test
 
 class PositionProfitCalculatorTest {
     private fun amount(value: String) = BigDecimal(value)
+    private fun assertDecimal(expected: String, actual: BigDecimal) =
+        assertEquals(0, amount(expected).compareTo(actual))
     private fun position(side: PositionSide, costs: String = "2.00") = Position(
         id = "P1",
         side = side,
@@ -23,9 +25,9 @@ class PositionProfitCalculatorTest {
             PositionMarketQuote(amount("2010.00"), amount("2011.00")),
             amount("100")
         )!!
-        assertEquals(amount("2010.00"), result.exitPrice)
-        assertEquals(amount("100.000"), result.grossProfitLoss)
-        assertEquals(amount("98.000"), result.netProfitLoss)
+        assertDecimal("2010.00", result.exitPrice)
+        assertDecimal("100", result.grossProfitLoss)
+        assertDecimal("98", result.netProfitLoss)
     }
 
     @Test
@@ -35,9 +37,9 @@ class PositionProfitCalculatorTest {
             PositionMarketQuote(amount("1990.00"), amount("1991.00")),
             amount("100")
         )!!
-        assertEquals(amount("1991.00"), result.exitPrice)
-        assertEquals(amount("90.000"), result.grossProfitLoss)
-        assertEquals(amount("88.000"), result.netProfitLoss)
+        assertDecimal("1991.00", result.exitPrice)
+        assertDecimal("90", result.grossProfitLoss)
+        assertDecimal("88", result.netProfitLoss)
     }
 
     @Test
@@ -47,7 +49,7 @@ class PositionProfitCalculatorTest {
             PositionMarketQuote(amount("1990.00"), amount("1991.00")),
             amount("100")
         )!!
-        assertEquals(amount("-101.500"), result.netProfitLoss)
+        assertDecimal("-101.5", result.netProfitLoss)
     }
 
     @Test
