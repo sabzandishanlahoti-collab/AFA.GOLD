@@ -154,7 +154,7 @@ fun AfaGoldScreen(
     brokerReadOnlySnapshots: StateFlow<BrokerReadOnlySnapshot>? = null,
     onClosePosition: ((String) -> Unit)? = null,
     onCloseAllPositions: (() -> Unit)? = null,
-    paperTradingEngine: PaperTradingEngine? = null,
+    injectedPaperTradingEngine: PaperTradingEngine? = null,
     signalEvaluation: SignalEvaluation? = null
 ) {
     val fallbackSnapshotFlow: Flow<TickCandleChartSnapshot?> = remember(tickCandleSnapshot) {
@@ -211,6 +211,19 @@ fun AfaGoldScreen(
     val paperAccountSnapshotStore = remember(context) {
         com.afa.gold.core.PaperAccountSnapshotStore(File(context.filesDir, "paper-account.afa"))
     }
+    val paperConfigStore = remember(context) {
+        com.afa.gold.core.PaperTradingConfigStore(File(context.filesDir, "paper-config.afa"))
+    }
+    var savedPaperConfig by remember(paperConfigStore) {
+        mutableStateOf(runCatching { paperConfigStore.load() }.getOrNull())
+    }
+    val configuredPaperEngine = remember(savedPaperConfig, paperAccountSnapshotStore) {
+        savedPaperConfig?.let { config ->
+            val recovered = runCatching { paperAccountSnapshotStore.load() }.getOrNull()
+            runCatching { PaperTradingEngine(config, initialSnapshot = recovered) }.getOrNull()
+        }
+    }
+    val paperTradingEngine = injectedPaperTradingEngine ?: configuredPaperEngine
     fun persistPaperAccount(snapshot: com.afa.gold.core.PaperTradingSnapshot): Boolean =
         runCatching { paperAccountSnapshotStore.save(snapshot) }.isSuccess
     var selectedWorkspace by remember { mutableStateOf("CHART") }
@@ -344,6 +357,11 @@ fun AfaGoldScreen(
                     "ACCOUNT" -> {
                         StatusPanel(displayedMarketState, brokerSnapshot)
                         AccountPanel(accountMetrics, floatingProfit, brokerSnapshot?.account)
+                        PaperTradingSetupPanel(
+                            initialConfig = savedPaperConfig,
+                            store = paperConfigStore,
+                            onSaved = { savedPaperConfig = it }
+                        )
                         PaperAccountRecoveryPanel(paperSnapshot)
                         BrokerConnectionSettings()
                     }
