@@ -98,7 +98,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def log_message(self, fmt, *args):
         # Do not log query strings, tokens or quote payloads.
-        print("bridge:", fmt % args.split()[:1] if False else fmt % args)
+        print("bridge: request completed")
 
 print(f"AFA read-only bridge listening on {HOST}:{PORT}; loopback only.")
 ThreadingHTTPServer((HOST, PORT), Handler).serve_forever()
