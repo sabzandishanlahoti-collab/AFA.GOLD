@@ -60,11 +60,11 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private val Gold = Color(0xFFD8AE48)
-private val Copper = Color(0xFF9B7040)
-private val Panel = Color(0xFF202326)
-private val Background = Color(0xFF101214)
-private val Muted = Color(0xFF9AA0A6)
+private val Gold = Color(0xFFFFC247)
+private val Copper = Color(0xFFB8753D)
+private val Panel = Color(0xFF17222D)
+private val Background = Color(0xFF0B1118)
+private val Muted = Color(0xFFC1CBD5)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -218,10 +218,11 @@ fun AfaGoldScreen(
     val bridgeConfigStore = remember(context) { com.afa.gold.broker.ReadOnlyBridgeConfigStore(context) }
     var bridgeMarketState by remember { mutableStateOf<MarketDataState?>(null) }
     var bridgeConfigRevision by remember { mutableStateOf(0) }
+    var bridgeRunning by remember { mutableStateOf(false) }
     val bridgeConfig = remember(bridgeConfigStore, bridgeConfigRevision) { runCatching { bridgeConfigStore.load() }.getOrNull() }
-    LaunchedEffect(bridgeConfig) {
+    LaunchedEffect(bridgeConfig, bridgeRunning) {
         bridgeMarketState = MarketDataState.Disconnected
-        if (bridgeConfig != null) {
+        if (bridgeConfig != null && bridgeRunning) {
             val source = com.afa.gold.broker.ReadOnlyHttpQuoteBridge(bridgeConfig.endpoint, bridgeConfig.token, bridgeConfig.symbol)
             com.afa.gold.broker.ReadOnlyQuotePollingSession(source, 500L).collect { state -> bridgeMarketState = state }
         }
@@ -449,6 +450,11 @@ fun AfaGoldScreen(
                     Text("MT5-STYLE WORKSPACE", color = Muted, fontSize = 8.sp)
                 }
             }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { bridgeRunning = true }, enabled = bridgeConfig != null && !bridgeRunning, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF16865B), contentColor = Color.White)) { Text("START", fontWeight = FontWeight.Bold) }
+                Button(onClick = { bridgeRunning = false }, enabled = bridgeRunning, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB84A42), contentColor = Color.White)) { Text("STOP", fontWeight = FontWeight.Bold) }
+                OutlinedButton(onClick = { selectedWorkspace = "TRADE" }, modifier = Modifier.weight(1f)) { Text("CLOSE / TRADE", fontSize = 10.sp) }
+            }
 
             Column(
                 modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
@@ -587,7 +593,7 @@ private fun StatusPanel(marketDataState: MarketDataState, brokerSnapshot: Broker
             HorizontalDivider(color = Copper.copy(alpha = 0.45f))
             StatusLine("DATA FEED", feed.first, feed.second)
             Text(feed.third, color = Muted, fontSize = 9.sp)
-            StatusLine("BROKER", "ALPARI • BRIDGE PENDING", Gold)
+            StatusLine("BROKER", "ALPARI • NOT CONNECTED", Color(0xFFFF6B5F))
             StatusLine("DECISION CORE", "WAIT", Gold)
             StatusLine("ACCOUNT SNAPSHOT", accountStateLabel(brokerSnapshot?.account), accountStateColor(brokerSnapshot?.account))
             StatusLine("POSITION SYNC", positionStateLabel(brokerSnapshot?.positions), positionStateColor(brokerSnapshot?.positions))
@@ -980,10 +986,9 @@ private fun OpenPositionsPanel(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 SectionHeading("OPEN POSITIONS", book?.openPositions?.size?.let { "$it ACTIVE" } ?: "NO POSITION SNAPSHOT")
-                if (positions.isNotEmpty()) {
-                    Button(
+                Button(
                         onClick = { onCloseAllPositions?.invoke() },
-                        enabled = onCloseAllPositions != null,
+                        enabled = onCloseAllPositions != null && positions.isNotEmpty(),
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = Color(0xFF8F3D32),
@@ -992,7 +997,6 @@ private fun OpenPositionsPanel(
                             disabledContentColor = Muted
                         )
                     ) { Text("CLOSE ALL", fontSize = 9.sp) }
-                }
             }
             HorizontalDivider(color = Copper.copy(alpha = 0.45f))
             if (positions.isEmpty()) {
