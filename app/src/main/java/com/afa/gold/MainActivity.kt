@@ -222,7 +222,7 @@ fun AfaGoldScreen(
         bridgeMarketState = MarketDataState.Disconnected
         if (bridgeConfig != null) {
             val source = com.afa.gold.broker.ReadOnlyHttpQuoteBridge(bridgeConfig.endpoint, bridgeConfig.token, bridgeConfig.symbol)
-            com.afa.gold.broker.ReadOnlyQuotePollingSession(source, 1_000L).collect { state -> bridgeMarketState = state }
+            com.afa.gold.broker.ReadOnlyQuotePollingSession(source, 500L).collect { state -> bridgeMarketState = state }
         }
     }
     val brokerMarket = brokerSnapshot?.market
