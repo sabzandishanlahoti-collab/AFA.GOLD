@@ -11,6 +11,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -22,6 +25,9 @@ import com.afa.gold.broker.MarketDataState
 import com.afa.gold.broker.TickCandleChartSnapshot
 import com.afa.gold.broker.TickCandleState
 import java.util.Locale
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.flowOf
 
 private val Gold = Color(0xFFD8AE48)
 private val Copper = Color(0xFF9B7040)
@@ -39,8 +45,15 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun AfaGoldScreen(
     marketDataState: MarketDataState = MarketDataState.Disconnected,
-    tickCandleSnapshot: TickCandleChartSnapshot? = null
+    tickCandleSnapshot: TickCandleChartSnapshot? = null,
+    tickCandleSnapshots: StateFlow<TickCandleChartSnapshot>? = null
 ) {
+    val fallbackSnapshotFlow: Flow<TickCandleChartSnapshot?> = remember(tickCandleSnapshot) {
+        flowOf(tickCandleSnapshot)
+    }
+    val snapshotSource: Flow<TickCandleChartSnapshot?> = tickCandleSnapshots ?: fallbackSnapshotFlow
+    val displayedTickSnapshot by snapshotSource.collectAsState(initial = tickCandleSnapshot)
+
     MaterialTheme {
         Column(
             modifier = Modifier
@@ -67,7 +80,7 @@ fun AfaGoldScreen(
             }
 
             StatusPanel(marketDataState)
-            ChartPanel(marketDataState, tickCandleSnapshot)
+            ChartPanel(marketDataState, displayedTickSnapshot)
 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SectionHeading("ENGINE CONTROL", "6 CORE MODULES")
