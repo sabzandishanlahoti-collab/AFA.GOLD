@@ -159,31 +159,32 @@ fun AfaGoldScreen(
                 .fillMaxSize()
                 .background(Background)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 20.dp),
+                .padding(horizontal = 12.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(
-                    "AFA GOLD",
-                    color = Gold,
-                    fontSize = 30.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 2.sp
-                )
-                Text(
-                    "INDEPENDENT XAUUSD TERMINAL",
-                    color = Muted,
-                    fontSize = 11.sp,
-                    letterSpacing = 1.4.sp
-                )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("AFA GOLD", color = Gold, fontSize = 23.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.8.sp)
+                    Text("XAUUSD  •  TRADING TERMINAL", color = Muted, fontSize = 9.sp, letterSpacing = 1.sp)
+                }
+                Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("DEMO / PAPER", color = Gold, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    Text("MT5-STYLE WORKSPACE", color = Muted, fontSize = 8.sp)
+                }
             }
 
-            BrokerConnectionSettings()
-            StatusPanel(displayedMarketState, brokerSnapshot)
             ChartPanel(displayedMarketState, displayedTickSnapshot)
+            StatusPanel(displayedMarketState, brokerSnapshot)
+            AccountPanel(accountMetrics, floatingProfit, brokerSnapshot?.account)
+            OpenPositionsPanel(positionBook, floatingProfit, brokerSnapshot?.positions)
+            TradeHistoryPanel(historyLoad.getOrNull(), historyLoad.exceptionOrNull())
 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SectionHeading("ENGINE CONTROL", "6 CORE MODULES")
+                SectionHeading("AFA ENGINE DESK", "6 CORE MODULES")
                 val engines = listOf(
                     "FLOW", "LIQUIDITY",
                     "STRUCTURE", "VOLATILITY",
@@ -201,9 +202,7 @@ fun AfaGoldScreen(
                 }
             }
 
-            AccountPanel(accountMetrics, floatingProfit, brokerSnapshot?.account)
-            OpenPositionsPanel(positionBook, floatingProfit, brokerSnapshot?.positions)
-            TradeHistoryPanel(historyLoad.getOrNull(), historyLoad.exceptionOrNull())
+            BrokerConnectionSettings()
             Text(
                 "FOUNDATION BUILD  •  LIVE FEED OFF  •  ORDER ROUTING OFF",
                 color = Muted,
