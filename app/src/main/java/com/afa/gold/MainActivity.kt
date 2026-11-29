@@ -224,6 +224,7 @@ fun AfaGoldScreen(
             }.getOrNull()
         }
     val activePositionBook = paperSnapshot?.book ?: positionBook
+    val marketSymbol = (displayedMarketState as? MarketDataState.Live)?.symbol
     val closeOne: ((String) -> Unit)? = when {
         paperTradingEngine != null && paperQuote != null -> { id ->
             val position = paperSnapshot?.book?.openPositions?.firstOrNull { it.id == id }
