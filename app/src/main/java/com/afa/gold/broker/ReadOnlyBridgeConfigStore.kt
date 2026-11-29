@@ -15,7 +15,7 @@ import org.json.JSONObject
 data class ReadOnlyBridgeConfig(val endpoint: String, val token: String, val symbol: String = "XAUUSD") {
     init {
         require(endpoint.trim().isNotEmpty())
-        require(token.length >= 24 && !token.any { it.isWhitespace() })
+        require(token.length in 24..256 && token.matches(Regex("[A-Za-z0-9._~-]+")))
         require(symbol.isNotBlank() && symbol.length <= 32)
         val parsed = runCatching { java.net.URL(endpoint) }.getOrNull()
         require(parsed != null && parsed.protocol.equals("https", true) && parsed.host.isNotBlank() &&
