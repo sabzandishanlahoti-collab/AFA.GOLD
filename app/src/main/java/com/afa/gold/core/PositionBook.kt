@@ -20,7 +20,8 @@ data class Position(
     val status: PositionStatus = PositionStatus.OPEN,
     val openedAtMillis: Long,
     val brokerTicket: String? = null,
-    val realizedProfitLoss: BigDecimal = BigDecimal.ZERO
+    val realizedProfitLoss: BigDecimal = BigDecimal.ZERO,
+    val symbol: String? = null
 ) {
     init {
         require(id.isNotBlank())
@@ -44,7 +45,8 @@ data class PositionCommand(
     val takeProfit: BigDecimal? = null,
     val timestampMillis: Long = 0,
     val brokerTicket: String? = null,
-    val realizedProfitLoss: BigDecimal = BigDecimal.ZERO
+    val realizedProfitLoss: BigDecimal = BigDecimal.ZERO,
+    val symbol: String? = null
 )
 
 enum class PositionBookError {
@@ -133,7 +135,8 @@ data class PositionBook(val positions: List<Position> = emptyList()) {
             stopLoss = command.stopLoss,
             takeProfit = command.takeProfit,
             openedAtMillis = command.timestampMillis,
-            brokerTicket = command.brokerTicket
+            brokerTicket = command.brokerTicket,
+            symbol = command.symbol?.trim()?.uppercase()
         )
         return PositionBookResult(copy(positions = positions + position), affectedPositionIds = listOf(id))
     }

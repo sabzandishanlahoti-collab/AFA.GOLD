@@ -50,7 +50,8 @@ class BrokerExecutionProcessor(
             TradeOperation.OPEN_LONG, TradeOperation.OPEN_SHORT -> command.copy(
                 entryPrice = deal.price,
                 costs = deal.commission + deal.fees,
-                brokerTicket = deal.orderId
+                brokerTicket = deal.orderId,
+                symbol = deal.symbol
             )
             TradeOperation.REDUCE_LONG, TradeOperation.REDUCE_SHORT, TradeOperation.CLOSE_POSITION ->
                 command.copy(realizedProfitLoss = deal.netProfitLoss)
