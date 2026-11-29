@@ -225,7 +225,17 @@ fun AfaGoldScreen(
             com.afa.gold.broker.ReadOnlyQuotePollingSession(source, 1_000L).collect { state -> bridgeMarketState = state }
         }
     }
-    val rawMarketState = brokerSnapshot?.market ?: bridgeMarketState ?: marketDataState
+    val brokerMarket = brokerSnapshot?.market
+    // Prefer a usable broker quote, but do not let a broker's disconnected snapshot
+    // suppress the separately configured read-only bridge.
+    val rawMarketState = when {
+        brokerMarket is MarketDataState.Live -> brokerMarket
+        bridgeMarketState is MarketDataState.Live -> bridgeMarketState!!
+        bridgeMarketState is MarketDataState.Rejected -> bridgeMarketState!!
+        brokerMarket != null && bridgeMarketState == null -> brokerMarket
+        bridgeMarketState != null -> bridgeMarketState!!
+        else -> marketDataState
+    }
     var analysisNowMillis by remember { mutableStateOf(System.currentTimeMillis()) }
     val marketDataPipeline = remember { com.afa.gold.broker.MarketDataPipeline() }
     val displayedMarketState = remember(rawMarketState, analysisNowMillis) {
