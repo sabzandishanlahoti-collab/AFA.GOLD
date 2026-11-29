@@ -140,7 +140,9 @@ fun AfaGoldScreen(
     positionBook: PositionBook? = null,
     floatingProfit: PortfolioProfitSummary? = null,
     accountMetrics: AccountMetrics? = null,
-    brokerReadOnlySnapshots: StateFlow<BrokerReadOnlySnapshot>? = null
+    brokerReadOnlySnapshots: StateFlow<BrokerReadOnlySnapshot>? = null,
+    onClosePosition: ((String) -> Unit)? = null,
+    onCloseAllPositions: (() -> Unit)? = null
 ) {
     val fallbackSnapshotFlow: Flow<TickCandleChartSnapshot?> = remember(tickCandleSnapshot) {
         flowOf(tickCandleSnapshot)
@@ -190,7 +192,13 @@ fun AfaGoldScreen(
                     }
                     "TRADE" -> {
                         AccountPanel(accountMetrics, floatingProfit, brokerSnapshot?.account)
-                        OpenPositionsPanel(positionBook, floatingProfit, brokerSnapshot?.positions)
+                        OpenPositionsPanel(
+                            positionBook,
+                            floatingProfit,
+                            brokerSnapshot?.positions,
+                            onClosePosition,
+                            onCloseAllPositions
+                        )
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             SectionHeading("AFA ENGINE DESK", "6 CORE MODULES")
                             val engines = listOf("FLOW", "LIQUIDITY", "STRUCTURE", "VOLATILITY", "SNIPER", "RISK")
@@ -449,7 +457,9 @@ private fun AccountPanel(
 private fun OpenPositionsPanel(
     book: PositionBook?,
     floatingProfit: PortfolioProfitSummary?,
-    brokerPositionState: BrokerPositionDataState? = null
+    brokerPositionState: BrokerPositionDataState? = null,
+    onClosePosition: ((String) -> Unit)? = null,
+    onCloseAllPositions: (() -> Unit)? = null
 ) {
     val number = remember { java.text.DecimalFormat("+#,##0.00;-#,##0.00;0.00") }
     val valuations = floatingProfit?.positions?.associate { it.first to it.second.netProfitLoss }.orEmpty()
@@ -459,9 +469,28 @@ private fun OpenPositionsPanel(
         colors = CardDefaults.cardColors(containerColor = Panel)
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            SectionHeading("OPEN POSITIONS", book?.openPositions?.size?.let { "$it ACTIVE" } ?: "NO POSITION SNAPSHOT")
-            HorizontalDivider(color = Copper.copy(alpha = 0.45f))
             val positions = book?.openPositions.orEmpty()
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                SectionHeading("OPEN POSITIONS", book?.openPositions?.size?.let { "$it ACTIVE" } ?: "NO POSITION SNAPSHOT")
+                if (positions.isNotEmpty()) {
+                    Button(
+                        onClick = { onCloseAllPositions?.invoke() },
+                        enabled = onCloseAllPositions != null,
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFF8F3D32),
+                            contentColor = Color.White,
+                            disabledContainerColor = Color(0xFF393331),
+                            disabledContentColor = Muted
+                        )
+                    ) { Text("CLOSE ALL", fontSize = 9.sp) }
+                }
+            }
+            HorizontalDivider(color = Copper.copy(alpha = 0.45f))
             if (positions.isEmpty()) {
                 Text(
                     if (book == null) "WAITING FOR POSITION BOOK" else "NO OPEN POSITIONS",
@@ -473,21 +502,35 @@ private fun OpenPositionsPanel(
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                "${position.side.name} • ${position.id}",
-                                color = Gold,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Text(
-                                valuations[position.id]?.let(number::format) ?: "UNPRICED",
-                                color = valuations[position.id]?.let {
-                                    if (it >= BigDecimal.ZERO) Gold else Color(0xFFE07A63)
-                                } ?: Muted,
-                                fontSize = 11.sp
-                            )
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text(
+                                    "${position.side.name} • ${position.id}",
+                                    color = Gold,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    valuations[position.id]?.let(number::format) ?: "UNPRICED",
+                                    color = valuations[position.id]?.let {
+                                        if (it >= BigDecimal.ZERO) Gold else Color(0xFFE07A63)
+                                    } ?: Muted,
+                                    fontSize = 11.sp
+                                )
+                            }
+                            Button(
+                                onClick = { onClosePosition?.invoke(position.id) },
+                                enabled = onClosePosition != null,
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 5.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = Color(0xFF8F3D32),
+                                    contentColor = Color.White,
+                                    disabledContainerColor = Color(0xFF393331),
+                                    disabledContentColor = Muted
+                                )
+                            ) { Text("CLOSE", fontSize = 9.sp) }
                         }
                         Text(
                             "VOLUME ${position.remainingVolume.toPlainString()}  •  ENTRY ${position.entryPrice.toPlainString()}",
@@ -496,6 +539,9 @@ private fun OpenPositionsPanel(
                         )
                     }
                 }
+            }
+            if (onClosePosition == null || onCloseAllPositions == null) {
+                Text("CLOSE CONTROLS LOCKED • ORDER ROUTING NOT CONNECTED", color = Muted, fontSize = 9.sp)
             }
             when (brokerPositionState) {
                 is BrokerPositionDataState.Verified -> Text("BROKER SNAPSHOT RECONCILED • ${brokerPositionState.asOfMillis}", color = Gold, fontSize = 9.sp)
