@@ -27,9 +27,12 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+      - name: Run server static analysis
+        working-directory: server
+        run: go vet ./...
       - name: Run server security primitive tests
         working-directory: server
-        run: go test ./...
+        run: go test -race ./...
       - name: Run debug unit tests
         run: gradle testDebugUnitTest
       - name: Upload unit test reports
