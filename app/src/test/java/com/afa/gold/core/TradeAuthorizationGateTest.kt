@@ -128,7 +128,7 @@ class TradeAuthorizationGateTest {
             risk(maxVolume = "0.20"), PositionBook()
         )
         assertTrue(result.authorized)
-        assertEquals(amount("0.20"), result.approvedVolume)
+        assertEquals(amount("0.2"), result.approvedVolume)
     }
 
     @Test fun sizedAuthorizationRejectsBudgetBelowMinimumVolume() {
