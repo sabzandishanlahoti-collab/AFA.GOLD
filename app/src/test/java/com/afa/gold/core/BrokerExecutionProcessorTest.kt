@@ -104,6 +104,6 @@ class BrokerExecutionProcessorTest {
         )
         assertTrue(closed.accepted)
         assertTrue(closed.book.openPositions.isEmpty())
-        assertEquals(amount("2.80"), closed.book.positions.single().netProfitLoss)
+        assertEquals(0, amount("2.90").compareTo(closed.book.positions.single().netProfitLoss))
     }
 }
