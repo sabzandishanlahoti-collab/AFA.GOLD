@@ -24,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.afa.gold.broker.MarketDataState
@@ -162,7 +163,7 @@ private fun ReadOnlyBridgeSettingsPanel(onConfigurationChanged: () -> Unit) {
             SectionHeading("READ-ONLY QUOTE BRIDGE", "HTTPS • TEST ONLY")
             Text("Requires an HTTPS endpoint reachable from this device. Never expose the desktop bridge directly to the public internet.", color = Muted, fontSize = 10.sp)
             OutlinedTextField(endpoint, { endpoint=it }, modifier=Modifier.fillMaxWidth(), label={Text("HTTPS endpoint")}, singleLine=true)
-            OutlinedTextField(token, { token=it }, modifier=Modifier.fillMaxWidth(), label={Text("Bearer token")}, singleLine=true)
+            OutlinedTextField(token, { token=it }, modifier=Modifier.fillMaxWidth(), label={Text("Bearer token")}, singleLine=true, visualTransformation=PasswordVisualTransformation())
             OutlinedTextField(symbol, { symbol=it }, modifier=Modifier.fillMaxWidth(), label={Text("Symbol")}, singleLine=true)
             Button(modifier=Modifier.fillMaxWidth(), enabled=!busy, onClick={
                 val config=runCatching { com.afa.gold.broker.ReadOnlyBridgeConfig(endpoint,token,symbol) }.getOrNull()
