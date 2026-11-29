@@ -55,7 +55,15 @@ class TradeAuthorizationGate(
         risk: RiskApproval,
         positionBook: PositionBook
     ): TradeAuthorizationResult {
-        if (!risk.approved) return reject(AuthorizationRejection.RISK_NOT_APPROVED)
+        if (decisionCore.evaluate(reports) != Decision.APPROVED_FOR_RISK_CHECK) {
+            return reject(AuthorizationRejection.ENGINE_REVIEW_FAILED)
+        }
+        if (!risk.approved ||
+            risk.maxVolumePerPosition <= BigDecimal.ZERO ||
+            risk.maxOpenPositions < 1 ||
+            risk.maxAggregateVolume <= BigDecimal.ZERO
+        ) return reject(AuthorizationRejection.RISK_NOT_APPROVED)
+
         val effectiveMaximum = sizing.maximumVolume.min(risk.maxVolumePerPosition)
         val sized = volumeCalculator.calculate(sizing.copy(maximumVolume = effectiveMaximum))
         val volume = sized.volume
