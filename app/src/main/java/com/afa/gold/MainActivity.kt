@@ -214,8 +214,10 @@ fun AfaGoldScreen(
     fun persistPaperAccount(snapshot: com.afa.gold.core.PaperTradingSnapshot): Boolean =
         runCatching { paperAccountSnapshotStore.save(snapshot) }.isSuccess
     var selectedWorkspace by remember { mutableStateOf("CHART") }
-    var paperSnapshot by remember(paperTradingEngine) {
-        mutableStateOf(paperTradingEngine?.snapshot())
+    // Recover persisted paper-account display state even before a trading engine is injected.
+    // This is read-only recovery: it does not invent a trading configuration or quote source.
+    var paperSnapshot by remember(paperTradingEngine, paperAccountSnapshotStore) {
+        mutableStateOf(paperTradingEngine?.snapshot() ?: runCatching { paperAccountSnapshotStore.load() }.getOrNull())
     }
     var paperActionStatus by remember { mutableStateOf<String?>(null) }
     val paperQuote = (displayedMarketState as? MarketDataState.Live)
