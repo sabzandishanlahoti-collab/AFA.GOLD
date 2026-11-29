@@ -10,6 +10,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -458,11 +459,11 @@ fun AfaGoldScreen(
                     Text("MT5-STYLE WORKSPACE", color = Muted, fontSize = 10.sp)
                 }
             }
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { autoPaperEnabled = true }, enabled = canStartAutoPaper && !autoPaperEnabled, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF16865B), contentColor = Color.White)) { Text("START", fontWeight = FontWeight.Bold) }
-                Button(onClick = { autoPaperEnabled = false }, enabled = autoPaperEnabled, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB84A42), contentColor = Color.White)) { Text("STOP", fontWeight = FontWeight.Bold) }
-                OutlinedButton(onClick = { selectedWorkspace = "TRADE" }, modifier = Modifier.weight(1f)) { Text("TRADE", fontSize = 10.sp) }
-                OutlinedButton(onClick = { selectedWorkspace = "HISTORY" }, modifier = Modifier.weight(1f)) { Text("HISTORY", fontSize = 10.sp) }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
+                Button(onClick = { autoPaperEnabled = true }, enabled = canStartAutoPaper && !autoPaperEnabled, modifier = Modifier.size(76.dp).border(2.dp, Neon.copy(alpha = 0.8f), CircleShape), shape = CircleShape, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF00A878), contentColor = Color.White, disabledContainerColor = Color(0xFF24433F), disabledContentColor = Color(0xFFB7D7D0))) { Text("START", fontWeight = FontWeight.ExtraBold, fontSize = 12.sp) }
+                Button(onClick = { autoPaperEnabled = false }, enabled = autoPaperEnabled, modifier = Modifier.weight(1f).height(48.dp), shape = RoundedCornerShape(10.dp), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE34F59), contentColor = Color.White, disabledContainerColor = Color(0xFF513239), disabledContentColor = Color(0xFFD8BFC2))) { Text("STOP", fontWeight = FontWeight.Bold, fontSize = 12.sp) }
+                Button(onClick = { selectedWorkspace = "TRADE" }, modifier = Modifier.weight(1f).height(48.dp), shape = RoundedCornerShape(10.dp), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF176C91), contentColor = Color.White)) { Text("TRADE", fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+                Button(onClick = { selectedWorkspace = "HISTORY" }, modifier = Modifier.weight(1f).height(48.dp), shape = RoundedCornerShape(10.dp), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF6D4AA5), contentColor = Color.White)) { Text("HISTORY", fontSize = 10.sp, fontWeight = FontWeight.Bold) }
             }
 
             Column(
