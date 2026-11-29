@@ -31,3 +31,11 @@ jobs:
           name: AFA-GOLD-debug
           path: app/build/outputs/apk/debug/*.apk
           retention-days: 7
+      - name: Upload unit test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: AFA-GOLD-unit-test-reports
+          path: app/build/test-results/testDebugUnitTest/*.xml
+          if-no-files-found: warn
+          retention-days: 14
