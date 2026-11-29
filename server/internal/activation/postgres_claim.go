@@ -2,6 +2,7 @@ package activation
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
 	"errors"
@@ -16,25 +17,23 @@ var (
 	ErrDeviceAlreadyBound = errors.New("subscription is bound to another device")
 )
 
-// ClaimDevice atomically consumes a verified challenge, binds the first device,
-// and stores only a hash of the refresh token. Signature verification and token
-// generation must happen before calling this function. The caller must pass a
-// 32-byte HMAC digest from CodeDigest and a 32-byte SHA-256 refresh-token hash.
+// ClaimDevice atomically validates and consumes the exact challenge nonce,
+// binds the first device, and stores only a hash of the refresh token.
+// Signature verification and token generation must happen before this call.
 func ClaimDevice(ctx context.Context, db *sql.DB, codeDigest [32]byte, challengeID string,
-	thumbprint [32]byte, publicKeyDER, refreshTokenHash []byte, refreshExpiresAt time.Time,
-	sourceIP string) (string, error) {
-	if db == nil || challengeID == "" || len(publicKeyDER) == 0 ||
+	nonce []byte, thumbprint [32]byte, publicKeyDER, refreshTokenHash []byte,
+	refreshExpiresAt time.Time, sourceIP string) (string, error) {
+	if db == nil || challengeID == "" || len(nonce) != 32 || len(publicKeyDER) == 0 ||
 		len(refreshTokenHash) != 32 || !refreshExpiresAt.After(time.Now()) {
 		return "", errors.New("invalid claim parameters")
 	}
 	var ip any
 	if sourceIP != "" {
 		parsed := net.ParseIP(sourceIP)
-		if parsed == nil {
-			return "", errors.New("invalid source IP")
-		}
+		if parsed == nil { return "", errors.New("invalid source IP") }
 		ip = parsed.String()
 	}
+	nonceHash := sha256.Sum256(nonce)
 	tx, err := db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
 	if err != nil { return "", fmt.Errorf("begin claim: %w", err) }
 	defer tx.Rollback()
@@ -58,10 +57,11 @@ func ClaimDevice(ctx context.Context, db *sql.DB, codeDigest [32]byte, challenge
 		WHERE id = $1::uuid
 		  AND subscription_id = $2::uuid
 		  AND public_key_thumbprint = $3
+		  AND nonce_hash = $4
 		  AND consumed_at IS NULL
 		  AND expires_at > now()
 		RETURNING id::text
-	`, challengeID, subscriptionID, hex.EncodeToString(thumbprint[:])).Scan(&consumedID)
+	`, challengeID, subscriptionID, hex.EncodeToString(thumbprint[:]), nonceHash[:]).Scan(&consumedID)
 	if errors.Is(err, sql.ErrNoRows) { return "", ErrChallengeInvalid }
 	if err != nil { return "", fmt.Errorf("consume challenge: %w", err) }
 
@@ -79,9 +79,7 @@ func ClaimDevice(ctx context.Context, db *sql.DB, codeDigest [32]byte, challenge
 		`, bindingID).Scan(&existingThumbprint); err != nil {
 			return "", fmt.Errorf("read existing device: %w", err)
 		}
-		if existingThumbprint != hex.EncodeToString(thumbprint[:]) {
-			return "", ErrDeviceAlreadyBound
-		}
+		if existingThumbprint != hex.EncodeToString(thumbprint[:]) { return "", ErrDeviceAlreadyBound }
 	case errors.Is(err, sql.ErrNoRows):
 		err = tx.QueryRowContext(ctx, `
 			INSERT INTO device_bindings

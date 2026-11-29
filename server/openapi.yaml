@@ -34,7 +34,7 @@ paths:
                 required: [challenge_id, nonce, expires_at]
                 properties:
                   challenge_id: { type: string, format: uuid }
-                  nonce: { type: string, description: Base64 32-byte cryptographic nonce }
+                  nonce: { type: string, description: Base64url 32-byte cryptographic nonce }
                   expires_at: { type: string, format: date-time }
         '400': { description: Generic invalid request }
         '429': { description: Rate limit exceeded }
@@ -48,11 +48,13 @@ paths:
           application/json:
             schema:
               type: object
-              required: [activation_code, challenge_id, signature]
+              required: [activation_code, challenge_id, nonce, public_key, signature]
               properties:
                 activation_code: { type: string }
                 challenge_id: { type: string, format: uuid }
-                signature: { type: string, description: Base64 SHA256withECDSA signature over exact nonce and challenge context }
+                nonce: { type: string, description: Exact base64url nonce returned by challenge endpoint }
+                public_key: { type: string, description: Base64 DER SubjectPublicKeyInfo }
+                signature: { type: string, description: Base64 SHA256withECDSA signature over AFA-GOLD-DEVICE-CLAIM-v1 challenge message }
       responses:
         '200':
           description: Bound; returns short-lived session credentials
