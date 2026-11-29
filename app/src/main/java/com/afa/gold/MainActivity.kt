@@ -281,6 +281,7 @@ private fun ChartPanel(
 ) {
     val quote = marketDataState as? MarketDataState.Live
     val candles = tickCandleSnapshot?.candles.orEmpty()
+    var visibleCount by remember { mutableStateOf(80) }
     val tickStatus = when (val state = tickCandleSnapshot?.streamState) {
         null, TickCandleState.Disconnected -> "TICK STREAM DISCONNECTED"
         is TickCandleState.Building -> "BUILDING ${state.receivedTicks}/${state.targetTicks} TICKS"
@@ -294,6 +295,28 @@ private fun ChartPanel(
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             SectionHeading("XAUUSD TICK CHART", "CANDLES: ${candles.size}")
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("VISIBLE", color = Muted, fontSize = 9.sp)
+                listOf(20, 40, 80).forEach { count ->
+                    val active = visibleCount == count
+                    TextButton(
+                        onClick = { visibleCount = count },
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
+                        colors = ButtonDefaults.textButtonColors(
+                            contentColor = if (active) Background else Muted,
+                            containerColor = if (active) Gold else Color.Transparent
+                        )
+                    ) {
+                        Text("$count", fontSize = 10.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Normal)
+                    }
+                }
+                Spacer(Modifier.weight(1f))
+                Text("TICK BARS", color = Muted, fontSize = 9.sp)
+            }
             if (quote != null) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -325,7 +348,7 @@ private fun ChartPanel(
                 contentAlignment = Alignment.Center
             ) {
                 if (tickCandleSnapshot != null && candles.isNotEmpty()) {
-                    TickCandleChart(tickCandleSnapshot, Modifier.fillMaxSize())
+                    TickCandleChart(tickCandleSnapshot, Modifier.fillMaxSize(), visibleCount)
                 } else {
                     Canvas(modifier = Modifier.fillMaxSize()) {
                         val grid = Color(0xFF34393D)

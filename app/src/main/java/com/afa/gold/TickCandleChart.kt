@@ -17,9 +17,10 @@ import kotlin.math.max
 @Composable
 fun TickCandleChart(
     snapshot: TickCandleChartSnapshot,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    visibleCount: Int = 80
 ) {
-    val visibleCandles = snapshot.candles.takeLast(80)
+    val visibleCandles = snapshot.candles.takeLast(visibleCount.coerceIn(1, 500))
     Box(modifier = modifier) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             val grid = Color(0xFF34393D)
