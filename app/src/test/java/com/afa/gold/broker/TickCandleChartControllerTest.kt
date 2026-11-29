@@ -1,12 +1,12 @@
 package com.afa.gold.broker
 
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.NonCancellable
@@ -57,9 +57,13 @@ class TickCandleChartControllerTest {
     fun restartWaitsForCancelledSubscriptionToFinishBeforeOpeningAnother() = runBlocking {
         var activeSubscriptions = 0
         var maximumConcurrentSubscriptions = 0
+        val secondSubscriptionStarted = CompletableDeferred<Unit>()
+        var subscriptionCount = 0
         val port = TickDataPort { _, _ ->
+            subscriptionCount += 1
             activeSubscriptions += 1
             maximumConcurrentSubscriptions = maxOf(maximumConcurrentSubscriptions, activeSubscriptions)
+            if (subscriptionCount == 2) secondSubscriptionStarted.complete(Unit)
             try {
                 awaitCancellation()
             } finally {
@@ -82,7 +86,9 @@ class TickCandleChartControllerTest {
             val second = controller.start()
             assertNotSame(first, second)
 
-            second.join()
+            // Wait for the replacement subscription to begin; do not join its
+            // long-lived job, which is expected to remain active until cancelled.
+            secondSubscriptionStarted.await()
             assertEquals(1, maximumConcurrentSubscriptions)
             assertEquals(1, activeSubscriptions)
             assertTrue(second.isActive)
