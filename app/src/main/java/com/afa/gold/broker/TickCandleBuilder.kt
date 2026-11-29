@@ -71,6 +71,10 @@ class TickCandleBuilder(
         if (count > 0 && tick.priceBasis != basis) {
             return TickCandleUpdate.Rejected(TickRejection.PRICE_BASIS_CHANGED)
         }
+        val accumulatedVolume = volume + tick.volume
+        if (!accumulatedVolume.isFinite()) {
+            return TickCandleUpdate.Rejected(TickRejection.INVALID_VOLUME)
+        }
 
         if (count == 0) {
             basis = tick.priceBasis
@@ -85,7 +89,7 @@ class TickCandleBuilder(
         high = maxOf(high, tick.price)
         low = minOf(low, tick.price)
         lastTime = tick.timestampMillis
-        volume += tick.volume
+        volume = accumulatedVolume
         count += 1
 
         if (count < ticksPerCandle) {
