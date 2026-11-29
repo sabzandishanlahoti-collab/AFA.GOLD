@@ -9,6 +9,8 @@ Independent Android XAUUSD terminal foundation with a dark gold/copper dashboard
 - Account and risk status placeholders
 - Broker data interface, fail-closed quote/account guards, and a validated market-data display pipeline
 - Market-data pipeline distinguishes disconnected, rejected, and validated quote states; it never fabricates prices
+- OHLCV candle guard validates broker-supplied symbol, time range, finite positive OHLC prices, high/low consistency, and non-negative finite volume
+- Candle validation is structural only; historical candle retrieval and chart rendering remain disconnected until a verified broker source is implemented
 - Unit tests run before the debug APK is packaged in CI
 
 ## Current limitations
