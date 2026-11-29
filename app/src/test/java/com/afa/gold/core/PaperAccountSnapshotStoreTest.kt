@@ -78,13 +78,13 @@ class PaperAccountSnapshotStoreTest {
   val f=File(folder.root,"duplicate-position")
   DataOutputStream(f.outputStream()).use { o ->
    o.writeInt(0x41464150);o.writeInt(1);o.writeUTF("100");o.writeInt(2)
-   val p=Position("dup",PositionSide.LONG,BigDecimal.ONE,BigDecimal.ONE,BigDecimal("10"),BigDecimal.ZERO,
-    null,null,BigDecimal.ZERO,PositionStatus.OPEN,1L,null,BigDecimal.ZERO,"TEST")
-   val store=PaperAccountSnapshotStore(File(folder.root,"temp.afa"))
-   store.save(PaperTradingSnapshot(BigDecimal("100"),PositionBook(listOf(p)),TradeHistory()))
+   repeat(2) {
+    o.writeUTF("dup");o.writeUTF("LONG");o.writeUTF("1");o.writeUTF("1");o.writeUTF("10");o.writeUTF("0")
+    o.writeBoolean(false);o.writeBoolean(false);o.writeUTF("0");o.writeUTF("OPEN");o.writeLong(1L)
+    o.writeBoolean(false);o.writeUTF("0");o.writeBoolean(true);o.writeUTF("TEST")
+   }
+   o.writeInt(0)
   }
-  val single=PaperAccountSnapshotStore(File(folder.root,"temp.afa")).load()!!
-  PaperAccountSnapshotStore(f).save(single)
   try { PaperAccountSnapshotStore(f).load(); fail("duplicate IDs must be rejected") }
   catch(_:IOException) { }
  }
