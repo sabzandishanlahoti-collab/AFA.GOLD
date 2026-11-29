@@ -8,3 +8,20 @@ interface BrokerPort {
     suspend fun accountSnapshot(): AccountSnapshot?
     // No order placement method in this foundation milestone.
 }
+
+/**
+ * A complete, read-only broker position snapshot. The adapter must return
+ * null when it cannot provide an authoritative snapshot.
+ */
+data class BrokerPositionsSnapshot(
+    val asOfMillis: Long,
+    val positions: List<com.afa.gold.core.BrokerPositionSnapshot>
+)
+
+/**
+ * Read-only position endpoint. It is intentionally separate from order
+ * routing; this interface cannot place, modify, or close orders.
+ */
+interface BrokerPositionPort {
+    suspend fun openPositionsSnapshot(): BrokerPositionsSnapshot?
+}
