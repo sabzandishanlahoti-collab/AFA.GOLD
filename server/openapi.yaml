@@ -2,18 +2,16 @@ openapi: 3.1.0
 info:
   title: AFA Subscription and Device API
   version: 1.0.0-draft
-  description: Contract draft. Not deployed; production URLs and credentials must be provisioned separately.
+  description: First-claim HTTP endpoints are implemented; deployment, distributed rate limiting, refresh proof and access-token issuance remain pending.
 servers:
   - url: https://api.afa.example.invalid
     description: Placeholder only; replace before deployment.
-security:
-  - DeviceSession: []
 paths:
   /v1/device/challenges:
     post:
       security: []
       summary: Start activation challenge
-      description: Rate-limited. Accepts activation code and EC P-256 public key. Never reveals whether an email or code exists.
+      description: Returns a short-lived nonce. Invalid or inactive codes receive a decoy challenge to reduce code enumeration.
       requestBody:
         required: true
         content:
@@ -26,7 +24,7 @@ paths:
                 public_key: { type: string, description: Base64 DER SubjectPublicKeyInfo, maxLength: 512 }
       responses:
         '202':
-          description: Challenge created
+          description: Real or decoy challenge
           content:
             application/json:
               schema:
@@ -36,12 +34,12 @@ paths:
                   challenge_id: { type: string, format: uuid }
                   nonce: { type: string, description: Base64url 32-byte cryptographic nonce }
                   expires_at: { type: string, format: date-time }
-        '400': { description: Generic invalid request }
+        '400': { description: Invalid request or public key }
         '429': { description: Rate limit exceeded }
   /v1/subscriptions/claim:
     post:
       security: []
-      summary: Atomically claim subscription on this device
+      summary: Claim subscription on this device using nonce-bound signature
       requestBody:
         required: true
         content:
@@ -54,63 +52,42 @@ paths:
                 challenge_id: { type: string, format: uuid }
                 nonce: { type: string, description: Exact base64url nonce returned by challenge endpoint }
                 public_key: { type: string, description: Base64 DER SubjectPublicKeyInfo }
-                signature: { type: string, description: Base64 SHA256withECDSA signature over AFA-GOLD-DEVICE-CLAIM-v1 challenge message }
+                signature: { type: string, description: Base64 SHA256withECDSA signature over challenge context }
       responses:
         '200':
-          description: Bound; returns short-lived session credentials
+          description: Device bound; refresh credential returned once
           content:
             application/json:
               schema:
                 type: object
-                required: [access_token, expires_in, subscription_status]
+                required: [refresh_token, refresh_expires_at, subscription_status]
                 properties:
-                  access_token: { type: string }
-                  expires_in: { type: integer, example: 600 }
+                  refresh_token: { type: string }
+                  refresh_expires_at: { type: string, format: date-time }
                   subscription_status: { type: string, enum: [active] }
-        '409': { description: Subscription already bound to another device }
-        '400': { description: Invalid, expired, or used challenge/code }
-        '403': { description: Subscription expired or revoked }
+        '409': { description: Subscription bound to another device }
+        '400': { description: Claim unavailable }
+        '429': { description: Rate limit exceeded }
   /v1/sessions/refresh:
     post:
-      summary: Rotate a short-lived session after device proof-of-possession
+      summary: Pending: rotate refresh credential after device proof-of-possession and issue access token
       responses:
-        '200': { description: New short-lived access credential; previous refresh credential rotated }
-        '401': { description: Invalid device proof or revoked session }
+        '501': { description: Not implemented }
   /v1/sessions/revoke:
     post:
-      summary: Revoke current device session
+      summary: Pending: revoke current device session
       responses:
-        '204': { description: Revoked }
+        '501': { description: Not implemented }
   /v1/terminal/snapshot:
     get:
-      summary: Read authorized account, quote, positions and trade history snapshot
+      summary: Pending: read authorized account, quote, positions and trade history snapshot
       responses:
-        '200': { description: Server-authorized snapshot }
-        '401': { description: Unauthorized }
-        '403': { description: Subscription inactive }
-        '503': { description: Broker worker unavailable; no fabricated data }
+        '501': { description: Not implemented }
   /v1/terminal/commands:
     post:
-      summary: Submit an idempotent, server-authorized trading command
-      description: Server revalidates entitlement, device proof, engine approvals, risk limits and current broker state. A command acknowledgement is not a fill; only broker-confirmed deals are fills.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [command_id, action]
-              properties:
-                command_id: { type: string, format: uuid, description: Idempotency key }
-                action: { type: string, enum: [OPEN_LONG, OPEN_SHORT, CLOSE_POSITION, CLOSE_ALL, REDUCE_POSITION] }
-                position_id: { type: string, nullable: true }
-                symbol: { type: string, maxLength: 32 }
-                volume: { type: number, exclusiveMinimum: 0, nullable: true }
+      summary: Pending: submit server-authorized trading command
       responses:
-        '202': { description: Accepted for server-side validation and broker routing; not a fill }
-        '409': { description: Duplicate command or stale position snapshot }
-        '422': { description: Risk or authorization gate rejected command }
-        '503': { description: Broker worker unavailable }
+        '501': { description: Not implemented }
 components:
   securitySchemes:
     DeviceSession:
