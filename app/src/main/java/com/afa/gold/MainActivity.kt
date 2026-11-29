@@ -94,7 +94,7 @@ private fun BrokerConnectionSettings() {
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
             SectionHeading("AFA ACCOUNT", "ONE-TIME ACTIVATION")
-            Text("No broker server, port, password or symbol setup.", color = Muted, fontSize = 14.sp)
+            Text("No broker server, port, password or symbol setup.", color = Muted, fontSize = 12.sp)
             OutlinedTextField(
                 value = pastedCode,
                 onValueChange = { pastedCode = it },
@@ -137,11 +137,11 @@ private fun BrokerConnectionSettings() {
                     modifier = Modifier.fillMaxWidth()
                 ) { Text("REMOVE ACTIVATION CODE") }
             }
-            Text(status, color = if (saved) Gold else Muted, fontSize = 13.sp)
+            Text(status, color = if (saved) Gold else Muted, fontSize = 12.sp)
             Text(
                 "Your broker connection is managed by AFA. Never enter your broker password in this field.",
                 color = Muted,
-                fontSize = 14.sp
+                fontSize = 12.sp
             )
         }
     }
@@ -163,7 +163,7 @@ private fun ReadOnlyBridgeSettingsPanel(onConfigurationChanged: () -> Unit) {
         colors = CardDefaults.cardColors(containerColor = Panel)) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
             SectionHeading("READ-ONLY QUOTE BRIDGE", "HTTPS • TEST ONLY")
-            Text("Requires an HTTPS endpoint reachable from this device. Never expose the desktop bridge directly to the public internet.", color = Muted, fontSize = 13.sp)
+            Text("Requires an HTTPS endpoint reachable from this device. Never expose the desktop bridge directly to the public internet.", color = Muted, fontSize = 12.sp)
             OutlinedTextField(endpoint, { endpoint=it }, modifier=Modifier.fillMaxWidth(), label={Text("HTTPS endpoint")}, singleLine=true)
             OutlinedTextField(token, { token=it }, modifier=Modifier.fillMaxWidth(), label={Text("Bearer token")}, singleLine=true, visualTransformation=PasswordVisualTransformation())
             OutlinedTextField(symbol, { symbol=it }, modifier=Modifier.fillMaxWidth(), label={Text("Symbol")}, singleLine=true)
@@ -730,7 +730,7 @@ private fun ChartPanel(
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
                             if (tickCandleSnapshot == null) "WAITING FOR VERIFIED TICK STREAM" else "WAITING FOR COMPLETED TICK CANDLE",
-                            color = Gold, fontSize = 14.sp, fontWeight = FontWeight.SemiBold
+                            color = Gold, fontSize = 12.sp, fontWeight = FontWeight.SemiBold
                         )
                         Text(
                             "No synthetic prices or candles are displayed",
@@ -1294,7 +1294,7 @@ private fun SectionHeading(title: String, detail: String) {
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(title, color = Gold, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        Text(title, color = Gold, fontSize = 15.sp, fontWeight = FontWeight.Bold)
         Text(detail, color = Muted, fontSize = 10.sp)
     }
 }
