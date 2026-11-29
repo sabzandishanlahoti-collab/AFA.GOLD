@@ -4,6 +4,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -13,6 +14,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -58,6 +60,8 @@ fun AfaGoldScreen() {
             }
 
             StatusPanel()
+
+            ChartPanel()
 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SectionHeading("ENGINE CONTROL", "6 CORE MODULES")
@@ -108,6 +112,51 @@ private fun StatusPanel() {
             StatusLine("BROKER", "ALPARI • BRIDGE PENDING", Gold)
             StatusLine("DECISION CORE", "WAIT", Gold)
             StatusLine("LIVE EXECUTION", "DISABLED", Color(0xFFE07A63))
+        }
+    }
+}
+
+@Composable
+private fun ChartPanel() {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(containerColor = Panel)
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            SectionHeading("XAUUSD PRICE CHART", "CANDLES: 0")
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(170.dp)
+                    .background(Color(0xFF171A1D), RoundedCornerShape(8.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val grid = Color(0xFF34393D)
+                    for (i in 1..4) {
+                        val y = size.height * i / 5f
+                        drawLine(grid, Offset(0f, y), Offset(size.width, y), 1f)
+                    }
+                    for (i in 1..6) {
+                        val x = size.width * i / 7f
+                        drawLine(grid, Offset(x, 0f), Offset(x, size.height), 1f)
+                    }
+                }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("WAITING FOR VERIFIED MARKET DATA", color = Gold, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    Text("No synthetic prices or candles are displayed", color = Muted, fontSize = 10.sp)
+                }
+            }
+            Text(
+                "LIVE FEED DISCONNECTED • CHART WILL POPULATE FROM VALIDATED QUOTES",
+                color = Muted,
+                fontSize = 9.sp,
+                letterSpacing = 0.3.sp
+            )
         }
     }
 }
