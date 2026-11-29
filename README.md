@@ -44,5 +44,5 @@ This project is software scaffolding, not investment advice. A future live-tradi
 - IP is a fraud/risk signal only, not the device lock, because mobile IPs change.
 - Release builds enable R8 obfuscation and resource shrinking; cleartext HTTP is disabled.
 - The customer activation code remains the only customer-facing setup field.
-- See [docs/SECURITY_AND_BACKEND.md](docs/SECURITY_AND_BACKEND.md) for the challenge/claim/session API and server-side trading architecture.
+- See [docs/SECURITY_AND_BACKEND.md](docs/SECURITY_AND_BACKEND.md) for security architecture and [server/README.md](server/README.md) for the backend contract and database foundation.
 - IMPORTANT: API, email delivery, backend brain, broker bridge and deployment are not yet live. Device identity primitives alone do not activate subscriptions.
