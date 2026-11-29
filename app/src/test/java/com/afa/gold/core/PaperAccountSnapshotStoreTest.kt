@@ -65,4 +65,28 @@ class PaperAccountSnapshotStoreTest {
   catch(_:IOException) { }
  }
 
+
+ @Test fun saveRejectsDuplicatePositionIds(){
+  val p=Position("dup",PositionSide.LONG,BigDecimal.ONE,BigDecimal.ONE,BigDecimal("10"),BigDecimal.ZERO,
+   null,null,BigDecimal.ZERO,PositionStatus.OPEN,1L,null,BigDecimal.ZERO,"TEST")
+  val store=PaperAccountSnapshotStore(File(folder.root,"duplicate-save.afa"))
+  try { store.save(PaperTradingSnapshot(BigDecimal("100"),PositionBook(listOf(p,p)),TradeHistory())); fail("duplicate IDs must be rejected") }
+  catch(_:IllegalArgumentException) { }
+  assertFalse(File(folder.root,"duplicate-save.afa").exists())
+ }
+ @Test fun duplicatePositionIdsInSnapshotRejected(){
+  val f=File(folder.root,"duplicate-position")
+  DataOutputStream(f.outputStream()).use { o ->
+   o.writeInt(0x41464150);o.writeInt(1);o.writeUTF("100");o.writeInt(2)
+   val p=Position("dup",PositionSide.LONG,BigDecimal.ONE,BigDecimal.ONE,BigDecimal("10"),BigDecimal.ZERO,
+    null,null,BigDecimal.ZERO,PositionStatus.OPEN,1L,null,BigDecimal.ZERO,"TEST")
+   val store=PaperAccountSnapshotStore(File(folder.root,"temp.afa"))
+   store.save(PaperTradingSnapshot(BigDecimal("100"),PositionBook(listOf(p)),TradeHistory()))
+  }
+  val single=PaperAccountSnapshotStore(File(folder.root,"temp.afa")).load()!!
+  PaperAccountSnapshotStore(f).save(single)
+  try { PaperAccountSnapshotStore(f).load(); fail("duplicate IDs must be rejected") }
+  catch(_:IOException) { }
+ }
+
 }
