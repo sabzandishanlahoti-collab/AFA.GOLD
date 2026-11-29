@@ -3,7 +3,8 @@ package com.afa.gold.core
 enum class EngineSubmissionStatus {
     ACCEPTED,
     WRONG_CYCLE,
-    DUPLICATE_ENGINE
+    DUPLICATE_ENGINE,
+    CYCLE_SEALED
 }
 
 data class EngineBoardSnapshot(
@@ -23,20 +24,26 @@ class EngineApprovalBoard(
 ) {
     private var activeCycleId: String? = null
     private val reports = mutableMapOf<EngineName, EngineReport>()
+    private var sealedDecision: Decision? = null
 
     @Synchronized
     fun beginCycle(cycleId: String): Boolean {
         if (cycleId.isBlank()) return false
         activeCycleId = cycleId
         reports.clear()
+        sealedDecision = null
         return true
     }
 
     @Synchronized
     fun submit(cycleId: String, report: EngineReport): EngineSubmissionStatus {
         if (cycleId != activeCycleId) return EngineSubmissionStatus.WRONG_CYCLE
+        if (sealedDecision != null) return EngineSubmissionStatus.CYCLE_SEALED
         if (reports.containsKey(report.engine)) return EngineSubmissionStatus.DUPLICATE_ENGINE
         reports[report.engine] = report
+        if (reports.size == EngineName.entries.size) {
+            sealedDecision = decisionCore.evaluate(EngineName.entries.mapNotNull(reports::get))
+        }
         return EngineSubmissionStatus.ACCEPTED
     }
 
@@ -49,7 +56,7 @@ class EngineApprovalBoard(
             cycleId = cycleId,
             reports = orderedReports,
             missingEngines = missing,
-            decision = decisionCore.evaluate(orderedReports)
+            decision = sealedDecision ?: decisionCore.evaluate(orderedReports)
         )
     }
 }
