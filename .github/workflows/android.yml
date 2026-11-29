@@ -27,6 +27,9 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+      - name: Resolve Go server dependencies
+        working-directory: server
+        run: go mod tidy
       - name: Run server static analysis
         working-directory: server
         run: go vet ./...
