@@ -243,7 +243,7 @@ fun AfaGoldScreen(
             } else {
                 val result = paperTradingEngine.close(id, paperQuote, System.currentTimeMillis())
                 paperSnapshot = result.state
-                val persisted = if (result.accepted) runCatching { historyStore.replace(result.state.history) }.isSuccess && persistPaperAccount(result.state) else true
+                val persisted = if (result.accepted) { val historyPersisted = runCatching { historyStore.replace(result.state.history) }.isSuccess; val snapshotPersisted = persistPaperAccount(result.state); historyPersisted && snapshotPersisted } else true
                 paperActionStatus = when {
                     !result.accepted -> "PAPER CLOSE REJECTED • ${result.error}"
                     !persisted -> "POSITION CLOSED • HISTORY SAVE FAILED"
@@ -266,7 +266,7 @@ fun AfaGoldScreen(
                     System.currentTimeMillis()
                 )
                 paperSnapshot = result.state
-                val persisted = if (result.accepted) runCatching { historyStore.replace(result.state.history) }.isSuccess && persistPaperAccount(result.state) else true
+                val persisted = if (result.accepted) { val historyPersisted = runCatching { historyStore.replace(result.state.history) }.isSuccess; val snapshotPersisted = persistPaperAccount(result.state); historyPersisted && snapshotPersisted } else true
                 paperActionStatus = when {
                     !result.accepted -> "PAPER CLOSE ALL REJECTED • ${result.error}"
                     !persisted -> "CLOSE ALL COMPLETE • ACCOUNT SNAPSHOT SAVE FAILED"
