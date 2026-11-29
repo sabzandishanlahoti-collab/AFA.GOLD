@@ -25,4 +25,11 @@ class ReadOnlyHttpQuoteBridgeTest {
         assertTrue(runCatching { ReadOnlyHttpQuoteBridge("https://localhost", TOKEN, connectTimeoutMillis = 0) }.isFailure)
         assertTrue(runCatching { ReadOnlyHttpQuoteBridge("https://localhost", TOKEN, expectedSymbol = " ") }.isFailure)
     }
+
+    @Test fun rejectsHeaderUnsafeOrOversizedBearerTokens() {
+        listOf("short", "valid-token-with-newline-123456789\\n", "token with spaces 123456789012345",
+            "x".repeat(257)).forEach { candidate ->
+            assertTrue(runCatching { ReadOnlyHttpQuoteBridge("https://localhost", candidate) }.isFailure)
+        }
+    }
 }
