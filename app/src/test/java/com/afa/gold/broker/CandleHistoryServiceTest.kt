@@ -129,3 +129,18 @@ class CandleHistoryServiceTest {
         runSuspend { service.load(request) }
     }
 }
+
+    @Test
+    fun acceptsAllNineSupportedMt5Timeframes() {
+        val supported = listOf("M1", "M5", "M15", "M30", "H1", "H4", "D1", "W1", "MN1")
+        supported.forEach { timeframe ->
+            val result = runSuspend { CandleHistoryService(CandleHistoryPort { listOf(candle) }).load(request.copy(timeframe = timeframe)) }
+            assertEquals("timeframe $timeframe", CandleHistoryState.Verified(listOf(candle)), result)
+        }
+    }
+
+    @Test
+    fun acceptsRequestAtMaximumHistoryLimit() {
+        val result = runSuspend { CandleHistoryService(CandleHistoryPort { listOf(candle) }).load(request.copy(limit = CandleHistoryRequest.MAX_LIMIT)) }
+        assertEquals(CandleHistoryState.Verified(listOf(candle)), result)
+    }
