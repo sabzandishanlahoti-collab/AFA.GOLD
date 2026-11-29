@@ -287,8 +287,33 @@ private fun ChartPanel(
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             SectionHeading("XAUUSD TICK CHART", "CANDLES: ${candles.size}")
+            if (quote != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.weight(1f)
+                            .background(Color(0xFF332126), RoundedCornerShape(8.dp))
+                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Text("SELL / BID", color = Color(0xFFE07A63), fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                        Text(price(quote.bid), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Column(
+                        modifier = Modifier.weight(1f)
+                            .background(Color(0xFF183329), RoundedCornerShape(8.dp))
+                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Text("BUY / ASK", color = Color(0xFF48C78E), fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                        Text(price(quote.ask), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
             Box(
-                modifier = Modifier.fillMaxWidth().height(190.dp)
+                modifier = Modifier.fillMaxWidth().height(235.dp)
                     .background(Color(0xFF171A1D), RoundedCornerShape(8.dp)),
                 contentAlignment = Alignment.Center
             ) {
@@ -320,10 +345,7 @@ private fun ChartPanel(
             }
             Text(tickStatus, color = Muted, fontSize = 9.sp)
             if (quote != null) {
-                Text(
-                    "BID  ${price(quote.bid)}     ASK  ${price(quote.ask)}     SPREAD ${price(quote.spread)}",
-                    color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold
-                )
+                StatusLine("SPREAD", price(quote.spread), Muted)
                 Text("VERIFIED QUOTE • AGE ${quote.ageMillis} ms", color = Muted, fontSize = 9.sp)
             }
             Text(
