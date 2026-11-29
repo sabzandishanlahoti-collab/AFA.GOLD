@@ -87,6 +87,15 @@ class TradeAuthorizationGateTest {
         assertEquals(AuthorizationRejection.ACCOUNT_MODE_UNVERIFIED, result.rejection)
     }
 
+
+    @Test fun unknownAccountModeBlocksFirstPositionUntilVerified() {
+        val result = gate.evaluate(
+            reports, proposal(), risk(mode = AccountMode.UNKNOWN), PositionBook()
+        )
+        assertFalse(result.authorized)
+        assertEquals(AuthorizationRejection.ACCOUNT_MODE_UNVERIFIED, result.rejection)
+    }
+
     @Test fun nettingAccountCannotAuthorizeIndependentSecondPosition() {
         val command = PositionCommand(
             operation = TradeOperation.OPEN_LONG,
