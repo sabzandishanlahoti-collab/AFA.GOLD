@@ -111,4 +111,15 @@ class PaperTradingEngineTest {
         val account = engine.accountSnapshot(emptyMap())
         assertEquals(0, account.floatingNetProfitLoss.compareTo(BigDecimal.ZERO))
     }
+    @Test fun engineCanRestoreSnapshotIncludingOpenPositionsAndHistory() {
+        val original = PaperTradingEngine(config)
+        assertTrue(original.open("L-RESTORE", "XAUUSD", PositionSide.LONG, BigDecimal.ONE, quote, 11).accepted)
+        val restored = PaperTradingEngine(config, initialSnapshot = original.snapshot())
+        assertEquals(0, restored.snapshot().balance.compareTo(BigDecimal("10000")))
+        assertEquals("L-RESTORE", restored.snapshot().book.openPositions.single().id)
+        assertEquals(1, restored.snapshot().history.all().size)
+        assertTrue(restored.close("L-RESTORE", PositionMarketQuote(BigDecimal("2001"), BigDecimal("2001.2")), 12).accepted)
+        assertEquals(0, restored.snapshot().balance.compareTo(BigDecimal("10095")))
+    }
+
 }

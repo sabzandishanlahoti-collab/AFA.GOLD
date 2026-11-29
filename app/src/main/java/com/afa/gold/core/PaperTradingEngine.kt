@@ -73,13 +73,15 @@ data class PaperTradingSnapshot(
  */
 class PaperTradingEngine(
     private val config: PaperTradingConfig,
-    private val profitCalculator: PositionProfitCalculator = PositionProfitCalculator()
+    private val profitCalculator: PositionProfitCalculator = PositionProfitCalculator(),
+    initialSnapshot: PaperTradingSnapshot? = null
 ) {
     val instrumentSpec: PaperInstrumentSpec? get() = config.instrumentSpec
 
-    private var balance: BigDecimal = config.startingBalance
-    private var book: PositionBook = PositionBook()
-    private var deals: TradeHistory = TradeHistory()
+    // Restore the whole account ledger when the caller has loaded a persisted snapshot.
+    private var balance: BigDecimal = initialSnapshot?.balance ?: config.startingBalance
+    private var book: PositionBook = initialSnapshot?.book ?: PositionBook()
+    private var deals: TradeHistory = initialSnapshot?.history ?: TradeHistory()
 
     @Synchronized
     fun snapshot(): PaperTradingSnapshot = PaperTradingSnapshot(balance, book, deals)
