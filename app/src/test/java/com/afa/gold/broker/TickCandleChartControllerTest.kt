@@ -7,6 +7,7 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -15,9 +16,11 @@ class TickCandleChartControllerTest {
 
     @Test
     fun publishesCompletedBrokerCandlesAndRetainsHistoryOnStop() = runBlocking {
+        var subscriptions = 0
         val port = TickDataPort { symbol, onTick ->
-            onTick(MarketTick(symbol, 1_000L, 2_600.10, 1.0, TickPriceBasis.BID))
-            onTick(MarketTick(symbol, 2_000L, 2_600.20, 1.0, TickPriceBasis.BID))
+            subscriptions += 1
+            onTick(MarketTick(symbol, subscriptions * 1_000L, 2_600.10, 1.0, TickPriceBasis.BID))
+            onTick(MarketTick(symbol, subscriptions * 1_000L + 1, 2_600.20, 1.0, TickPriceBasis.BID))
             awaitCancellation()
         }
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
@@ -27,6 +30,7 @@ class TickCandleChartControllerTest {
         try {
             val firstJob = controller.start()
             assertSame(firstJob, controller.start())
+            assertEquals(1, subscriptions)
             assertEquals(1, controller.snapshots.value.candles.size)
 
             controller.stop()
@@ -37,6 +41,11 @@ class TickCandleChartControllerTest {
                 TickCandleState.Disconnected,
                 controller.snapshots.value.streamState
             )
+
+            val restartedJob = controller.start()
+            assertNotSame(firstJob, restartedJob)
+            assertEquals(2, subscriptions)
+            assertTrue(restartedJob.isActive)
         } finally {
             scope.cancel()
         }
