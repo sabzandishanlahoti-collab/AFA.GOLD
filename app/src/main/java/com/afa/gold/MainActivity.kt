@@ -516,6 +516,14 @@ private fun TradeHistoryPanel(history: TradeHistory?, loadError: Throwable?) {
                         if (summary.netProfitLoss >= BigDecimal.ZERO) Gold else Color(0xFFE07A63)
                     )
                     StatusLine("WINS / LOSSES", "${summary.winningDeals} / ${summary.losingDeals}", Muted)
+                    val averageNet = if (summary.dealCount > 0) {
+                        summary.netProfitLoss.divide(BigDecimal(summary.dealCount), 2, java.math.RoundingMode.HALF_UP)
+                    } else BigDecimal.ZERO
+                    val profitableShare = if (summary.dealCount > 0) {
+                        String.format(Locale.US, "%.1f%%", summary.winningDeals * 100.0 / summary.dealCount)
+                    } else "—"
+                    StatusLine("AVERAGE NET / DEAL", money(averageNet), Muted)
+                    StatusLine("PROFITABLE DEAL SHARE", profitableShare, Muted)
                     HorizontalDivider(color = Copper.copy(alpha = 0.3f))
                     val deals = history!!.all().take(20)
                     if (deals.isEmpty()) {
@@ -638,7 +646,7 @@ private fun TradingWorkspaceNav(selected: String, onSelect: (String) -> Unit) {
         Text(
             when (selected) {
                 "CHART" -> "MARKET CHART WORKSPACE"
-                "TRADE" -> "OPEN POSITIONS & ORDER CONTROLS"
+                "TRADE" -> "OPEN POSITIONS & PAPER ENGINE STATUS"
                 "HISTORY" -> "CLOSED DEALS & PERFORMANCE JOURNAL"
                 else -> "ACCOUNT BALANCE, EQUITY & MARGIN"
             },
