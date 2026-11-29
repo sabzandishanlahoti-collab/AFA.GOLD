@@ -1,0 +1,200 @@
+package com.afa.gold.core
+
+import java.math.BigDecimal
+
+/**
+ * Deterministic paper-trading account. It never connects to a broker or sends
+ * orders. The caller must supply a quote; prices are never generated here.
+ */
+data class PaperTradingConfig(
+    val startingBalance: BigDecimal,
+    val currency: String,
+    val contractMultiplier: BigDecimal,
+    val commissionPerLotPerSide: BigDecimal = BigDecimal.ZERO,
+    val feesPerLotPerSide: BigDecimal = BigDecimal.ZERO,
+    val maxOpenPositions: Int = 20,
+    val maxAggregateVolume: BigDecimal = BigDecimal("100")
+) {
+    init {
+        require(startingBalance > BigDecimal.ZERO)
+        require(currency.isNotBlank())
+        require(contractMultiplier > BigDecimal.ZERO)
+        require(commissionPerLotPerSide >= BigDecimal.ZERO)
+        require(feesPerLotPerSide >= BigDecimal.ZERO)
+        require(maxOpenPositions > 0)
+        require(maxAggregateVolume > BigDecimal.ZERO)
+    }
+}
+
+data class PaperAccountSnapshot(
+    val balance: BigDecimal,
+    val floatingNetProfitLoss: BigDecimal,
+    val equity: BigDecimal,
+    val currency: String,
+    val openPositionCount: Int
+)
+
+enum class PaperTradingError {
+    INVALID_INPUT,
+    POSITION_BOOK_REJECTED,
+    POSITION_NOT_FOUND,
+    INVALID_QUOTE
+}
+
+data class PaperTradingResult(
+    val accepted: Boolean,
+    val error: PaperTradingError? = null,
+    val state: PaperTradingSnapshot
+)
+
+data class PaperTradingSnapshot(
+    val balance: BigDecimal,
+    val book: PositionBook,
+    val history: TradeHistory
+)
+
+/**
+ * In-memory paper account with explicit bid/ask fills and per-side costs.
+ * Long opens at ask/closes at bid; short opens at bid/closes at ask.
+ * A completed close moves net realized P/L into virtual balance.
+ */
+class PaperTradingEngine(
+    private val config: PaperTradingConfig,
+    private val profitCalculator: PositionProfitCalculator = PositionProfitCalculator()
+) {
+    private var balance: BigDecimal = config.startingBalance
+    private var book: PositionBook = PositionBook()
+    private var deals: TradeHistory = TradeHistory()
+
+    @Synchronized
+    fun snapshot(): PaperTradingSnapshot = PaperTradingSnapshot(balance, book, deals)
+
+    @Synchronized
+    fun open(
+        positionId: String,
+        symbol: String,
+        side: PositionSide,
+        volume: BigDecimal,
+        quote: PositionMarketQuote,
+        timestampMillis: Long
+    ): PaperTradingResult {
+        if (positionId.isBlank() || symbol.isBlank() || volume <= BigDecimal.ZERO ||
+            timestampMillis < 0 || !validQuote(quote)
+        ) return result(PaperTradingError.INVALID_INPUT)
+
+        val fillPrice = if (side == PositionSide.LONG) quote.ask else quote.bid
+        val commission = config.commissionPerLotPerSide.multiply(volume)
+        val fees = config.feesPerLotPerSide.multiply(volume)
+        val operation = if (side == PositionSide.LONG) TradeOperation.OPEN_LONG else TradeOperation.OPEN_SHORT
+        val mutation = book.execute(
+            PositionCommand(
+                operation = operation,
+                positionId = positionId,
+                side = side,
+                volume = volume,
+                entryPrice = fillPrice,
+                costs = commission + fees,
+                timestampMillis = timestampMillis,
+                symbol = symbol
+            ),
+            accountMode = AccountMode.HEDGING,
+            maxOpenPositions = config.maxOpenPositions,
+            maxAggregateVolume = config.maxAggregateVolume
+        )
+        if (!mutation.accepted) return result(PaperTradingError.POSITION_BOOK_REJECTED)
+
+        val deal = TradeDeal(
+            dealId = "PAPER-$positionId-IN",
+            orderId = null,
+            positionId = positionId,
+            symbol = symbol.trim().uppercase(),
+            side = side,
+            entry = DealEntry.IN,
+            volume = volume,
+            price = fillPrice,
+            commission = commission,
+            fees = fees,
+            timestampMillis = timestampMillis,
+            reason = DealReason.CLIENT
+        )
+        book = mutation.book
+        deals = deals.append(deal)
+        return result()
+    }
+
+    @Synchronized
+    fun close(
+        positionId: String,
+        quote: PositionMarketQuote,
+        timestampMillis: Long
+    ): PaperTradingResult {
+        if (!validQuote(quote) || timestampMillis < 0) return result(PaperTradingError.INVALID_QUOTE)
+        val position = book.openPositions.firstOrNull { it.id == positionId }
+            ?: return result(PaperTradingError.POSITION_NOT_FOUND)
+        val valuation = profitCalculator.calculate(position, quote, config.contractMultiplier)
+            ?: return result(PaperTradingError.INVALID_QUOTE)
+
+        val exitCommission = config.commissionPerLotPerSide.multiply(position.remainingVolume)
+        val exitFees = config.feesPerLotPerSide.multiply(position.remainingVolume)
+        val realizedBeforeOpeningCosts = valuation.grossProfitLoss - exitCommission - exitFees
+        val mutation = book.execute(
+            PositionCommand(
+                operation = TradeOperation.CLOSE_POSITION,
+                positionId = position.id,
+                side = position.side,
+                volume = position.remainingVolume,
+                timestampMillis = timestampMillis,
+                realizedProfitLoss = realizedBeforeOpeningCosts
+            ),
+            accountMode = AccountMode.HEDGING
+        )
+        if (!mutation.accepted) return result(PaperTradingError.POSITION_BOOK_REJECTED)
+
+        val closed = mutation.book.positions.first { it.id == positionId }
+        val exitPrice = valuation.exitPrice
+        val deal = TradeDeal(
+            dealId = "PAPER-$positionId-OUT-$timestampMillis",
+            orderId = null,
+            positionId = positionId,
+            symbol = position.symbol ?: "UNKNOWN",
+            side = position.side,
+            entry = DealEntry.OUT,
+            volume = position.remainingVolume,
+            price = exitPrice,
+            grossProfitLoss = valuation.grossProfitLoss,
+            commission = exitCommission,
+            fees = exitFees,
+            timestampMillis = timestampMillis,
+            reason = DealReason.CLIENT
+        )
+        book = mutation.book
+        deals = deals.append(deal)
+        balance += closed.netProfitLoss
+        return result()
+    }
+
+    @Synchronized
+    fun accountSnapshot(quoteBySymbol: Map<String, PositionMarketQuote>): PaperAccountSnapshot {
+        val floating = book.openPositions.fold(BigDecimal.ZERO) { total, position ->
+            val symbol = position.symbol
+            val quote = symbol?.let(quoteBySymbol::get)
+            val valuation = quote?.let {
+                profitCalculator.calculate(position, it, config.contractMultiplier)
+            }
+            total + (valuation?.netProfitLoss ?: BigDecimal.ZERO)
+        }
+        return PaperAccountSnapshot(
+            balance = balance,
+            floatingNetProfitLoss = floating,
+            equity = balance + floating,
+            currency = config.currency.trim().uppercase(),
+            openPositionCount = book.openPositions.size
+        )
+    }
+
+    private fun validQuote(quote: PositionMarketQuote): Boolean =
+        quote.bid > BigDecimal.ZERO && quote.ask >= quote.bid
+
+    private fun result(error: PaperTradingError? = null) =
+        PaperTradingResult(error == null, error, snapshot())
+}
