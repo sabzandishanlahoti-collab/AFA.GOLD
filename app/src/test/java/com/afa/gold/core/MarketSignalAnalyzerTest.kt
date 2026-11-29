@@ -111,6 +111,37 @@ class MarketSignalAnalyzerTest {
     }
 
     @Test
+    fun revalidationMovesReportsToPendingWhenQuoteBecomesStale() {
+        val initial = analyzer.evaluate(breakoutCandles(), quote(), 30_000L)
+        assertTrue(initial.accepted)
+        val checked = analyzer.revalidate(
+            evaluation = initial,
+            quote = quote(30_000L),
+            latestCandleCloseTimeMillis = 30_000L,
+            nowMillis = 36_001L
+        )
+        assertFalse(checked.accepted)
+        assertNull(checked.candidate)
+        assertEquals(SignalRejection.STALE_MARKET_DATA, checked.rejection)
+        assertTrue(checked.engineReports.all { !it.isValid && it.approval == EngineApproval.PENDING })
+    }
+
+    @Test
+    fun rejectedEvaluationCannotKeepOldApprovalsAfterMarketDataGoesStale() {
+        val initial = analyzer.evaluate(breakoutCandles(), quote(), 30_000L)
+        assertTrue(initial.accepted)
+        val rejected = initial.copy(accepted = false, candidate = null, rejection = SignalRejection.NO_CANDIDATE)
+        val checked = analyzer.revalidate(
+            evaluation = rejected,
+            quote = quote(30_000L),
+            latestCandleCloseTimeMillis = 30_000L,
+            nowMillis = 36_001L
+        )
+        assertEquals(SignalRejection.STALE_MARKET_DATA, checked.rejection)
+        assertTrue(checked.engineReports.all { it.approval == EngineApproval.PENDING })
+    }
+
+    @Test
     fun spreadProxyCanRejectWithoutPretendingToMeasureOrderBookLiquidity() {
         val wideSpread = Quote("XAUUSD", 2002.0, 2002.6, 30_000L)
         val result = analyzer.evaluate(breakoutCandles(), wideSpread, 30_000L)

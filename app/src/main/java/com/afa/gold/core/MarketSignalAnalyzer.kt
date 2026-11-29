@@ -198,28 +198,21 @@ class MarketSignalAnalyzer(
         nowMillis: Long,
         expectedSymbol: String = "XAUUSD"
     ): SignalEvaluation {
-        val candidate = evaluation.candidate ?: return evaluation
         val candleAge = latestCandleCloseTimeMillis?.let { nowMillis - it }
         if (latestCandleCloseTimeMillis == null ||
             candleAge == null ||
             candleAge < -FUTURE_TOLERANCE_MILLIS ||
             candleAge > MAX_CANDLE_AGE_MILLIS
         ) {
-            val pendingReports = EngineName.entries.map { engine ->
-                EngineReport(
-                    engine = engine,
-                    summary = "Waiting for a fresh completed broker tick candle",
-                    isValid = false,
-                    approval = EngineApproval.PENDING
-                )
-            }
-            return SignalEvaluation(
-                accepted = false,
-                candidate = null,
-                rejection = SignalRejection.STALE_MARKET_DATA,
-                engineReports = pendingReports
-            )
+            return waitingForFreshData("Waiting for a fresh completed broker tick candle")
         }
+
+        val quoteCheck = marketDataGuard.validate(quote, expectedSymbol, nowMillis)
+        if (!quoteCheck.accepted) {
+            return waitingForFreshData("Waiting for a fresh verified $expectedSymbol bid/ask quote")
+        }
+
+        val candidate = evaluation.candidate ?: return evaluation
         if (nowMillis >= candidate.expiresAtMillis) {
             return evaluation.copy(accepted = false, rejection = SignalRejection.SIGNAL_EXPIRED)
         }
@@ -229,6 +222,23 @@ class MarketSignalAnalyzer(
             quote = quote,
             expectedSymbol = expectedSymbol,
             nowMillis = nowMillis
+        )
+    }
+
+    private fun waitingForFreshData(reason: String): SignalEvaluation {
+        val reports = EngineName.entries.map { engine ->
+            EngineReport(
+                engine = engine,
+                summary = reason,
+                isValid = false,
+                approval = EngineApproval.PENDING
+            )
+        }
+        return SignalEvaluation(
+            accepted = false,
+            candidate = null,
+            rejection = SignalRejection.STALE_MARKET_DATA,
+            engineReports = reports
         )
     }
 
