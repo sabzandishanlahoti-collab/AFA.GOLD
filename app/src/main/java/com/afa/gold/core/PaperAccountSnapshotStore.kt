@@ -17,7 +17,7 @@ class PaperAccountSnapshotStore(private val file: File) {
                 val v=i.readInt(); if(v!=VERSION)throw IOException("Unsupported version: $v")
                 val balance=BigDecimal(i.readUTF()); val n=i.readInt()
                 if(n<0||n>MAX_POSITIONS)throw IOException("Invalid position count")
-                val positions=ArrayList<Position>(n); repeat(n){positions.add(readPosition(i))}
+                val positions=ArrayList<Position>(n); val positionIds=HashSet<String>(); repeat(n){ val position=readPosition(i); if(position.id.isBlank()||!positionIds.add(position.id)) throw IOException("Invalid or duplicate position ID"); positions.add(position) }
                 val dn=i.readInt(); if(dn<0||dn>MAX_DEALS)throw IOException("Invalid deal count")
                 var history=TradeHistory(); val dealIds=HashSet<String>(); repeat(dn){ val deal=readDeal(i); if(!dealIds.add(deal.dealId)) throw IOException("Duplicate deal ID"); history=history.append(deal) }
                 if(i.read()!=-1)throw IOException("Trailing data")
