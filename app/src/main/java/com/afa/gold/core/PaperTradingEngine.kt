@@ -13,7 +13,8 @@ data class PaperTradingConfig(
     val commissionPerLotPerSide: BigDecimal = BigDecimal.ZERO,
     val feesPerLotPerSide: BigDecimal = BigDecimal.ZERO,
     val maxOpenPositions: Int = 20,
-    val maxAggregateVolume: BigDecimal = BigDecimal("100")
+    val maxAggregateVolume: BigDecimal = BigDecimal("100"),
+    val instrumentSpec: PaperInstrumentSpec? = null
 ) {
     init {
         require(startingBalance > BigDecimal.ZERO)
@@ -23,6 +24,11 @@ data class PaperTradingConfig(
         require(feesPerLotPerSide >= BigDecimal.ZERO)
         require(maxOpenPositions > 0)
         require(maxAggregateVolume > BigDecimal.ZERO)
+        instrumentSpec?.let {
+            require(it.contractMultiplier.compareTo(contractMultiplier) == 0) {
+                "Configured contract multiplier must match instrument metadata"
+            }
+        }
     }
 }
 
@@ -87,6 +93,11 @@ class PaperTradingEngine(
     ): PaperTradingResult {
         if (positionId.isBlank() || symbol.isBlank() || volume <= BigDecimal.ZERO ||
             timestampMillis < 0 || !validQuote(quote)
+        ) return result(PaperTradingError.INVALID_INPUT)
+        val spec = config.instrumentSpec
+        if (spec != null &&
+            (!symbol.trim().equals(spec.symbol.trim(), ignoreCase = true) ||
+                !spec.acceptsVolume(volume))
         ) return result(PaperTradingError.INVALID_INPUT)
 
         val fillPrice = if (side == PositionSide.LONG) quote.ask else quote.bid
