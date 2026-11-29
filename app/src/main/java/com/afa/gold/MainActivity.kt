@@ -264,10 +264,10 @@ fun AfaGoldScreen(
                     System.currentTimeMillis()
                 )
                 paperSnapshot = result.state
-                val persisted = if (result.accepted) runCatching { historyStore.replace(result.state.history) }.isSuccess else true
+                val persisted = if (result.accepted) runCatching { historyStore.replace(result.state.history) }.isSuccess && persistPaperAccount(result.state) else true
                 paperActionStatus = when {
                     !result.accepted -> "PAPER CLOSE ALL REJECTED • ${result.error}"
-                    !persisted -> "CLOSE ALL COMPLETE • HISTORY SAVE FAILED"
+                    !persisted -> "CLOSE ALL COMPLETE • ACCOUNT SNAPSHOT SAVE FAILED"
                     else -> "PAPER CLOSE ALL COMPLETE • ${result.closedPositionIds.size} POSITIONS"
                 }
             }) else null
