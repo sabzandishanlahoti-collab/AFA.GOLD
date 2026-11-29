@@ -27,7 +27,7 @@ class SignalGateTest {
     @Test fun unanimousFreshLongCandidateIsPublished() {
         val result = gate.evaluate(reports, candidate(), quote, nowMillis = 12_000L)
         assertTrue(result.accepted)
-        assertEquals(2, result.rewardToRisk!!.compareTo(BigDecimal("2")))
+        assertEquals(0, result.rewardToRisk!!.compareTo(BigDecimal("2")) )
     }
 
     @Test fun missingEngineApprovalBlocksSignal() {
