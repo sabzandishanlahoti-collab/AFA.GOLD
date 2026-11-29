@@ -1,6 +1,7 @@
 package com.afa.gold.core
 
 import java.math.BigDecimal
+import com.afa.gold.broker.Quote
 
 enum class PaperSignalExecutionRejection {
     SIGNAL_NOT_APPROVED, MISSING_CANDIDATE, ENGINE_NOT_CONFIGURED,
@@ -30,6 +31,9 @@ class PaperSignalExecutor {
         if (!evaluation.accepted) return reject(PaperSignalExecutionRejection.SIGNAL_NOT_APPROVED)
         val candidate = evaluation.candidate ?: return reject(PaperSignalExecutionRejection.MISSING_CANDIDATE)
         val spec = engine.instrumentSpec ?: return reject(PaperSignalExecutionRejection.ENGINE_NOT_CONFIGURED)
+        if (DecisionCore().evaluate(evaluation.engineReports) != Decision.APPROVED_FOR_RISK_CHECK) {
+            return reject(PaperSignalExecutionRejection.SIGNAL_NOT_APPROVED)
+        }
         if (!spec.acceptsVolume(volume)) return reject(PaperSignalExecutionRejection.INVALID_VOLUME)
         if (quoteTimestampMillis <= 0L || nowMillis < quoteTimestampMillis ||
             nowMillis - quoteTimestampMillis > MAX_QUOTE_AGE_MILLIS ||
@@ -38,6 +42,24 @@ class PaperSignalExecutor {
         if (!candidate.symbol.equals(spec.symbol, ignoreCase = true)) return reject(PaperSignalExecutionRejection.WRONG_SYMBOL)
         if (nowMillis < candidate.createdAtMillis || nowMillis >= candidate.expiresAtMillis) {
             return reject(PaperSignalExecutionRejection.SIGNAL_EXPIRED)
+        }
+        val signalRecheck = SignalGate().evaluate(
+            reports = evaluation.engineReports,
+            candidate = candidate,
+            quote = Quote(
+                symbol = candidate.symbol,
+                bid = quote.bid.toDouble(),
+                ask = quote.ask.toDouble(),
+                timestampMillis = quoteTimestampMillis
+            ),
+            expectedSymbol = spec.symbol,
+            nowMillis = nowMillis
+        )
+        if (!signalRecheck.accepted) {
+            return reject(
+                if (signalRecheck.rejection == SignalRejection.SIGNAL_EXPIRED) PaperSignalExecutionRejection.SIGNAL_EXPIRED
+                else PaperSignalExecutionRejection.ENTRY_PRICE_CHANGED
+            )
         }
         val executablePrice = if (candidate.side == PositionSide.LONG) quote.ask else quote.bid
         if (candidate.entryPrice.compareTo(executablePrice) != 0) return reject(PaperSignalExecutionRejection.ENTRY_PRICE_CHANGED)
