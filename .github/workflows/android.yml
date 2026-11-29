@@ -1,4 +1,4 @@
-name: AFA GOLD Android Build
+name: AFA GOLD Android Tests
 on:
   push:
     branches: [ main ]
@@ -9,7 +9,7 @@ concurrency:
 permissions:
   contents: read
 jobs:
-  build:
+  test:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -24,14 +24,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - name: Build debug APK
-        run: gradle testDebugUnitTest assembleDebug
-      - name: Upload APK artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: AFA-GOLD-debug
-          path: app/build/outputs/apk/debug/*.apk
-          retention-days: 7
+      - name: Run debug unit tests
+        run: gradle testDebugUnitTest
       - name: Upload unit test reports
         if: always()
         uses: actions/upload-artifact@v4
