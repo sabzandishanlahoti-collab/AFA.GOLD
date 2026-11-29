@@ -1,20 +1,39 @@
 #!/usr/bin/env python3
-"""Loopback-only read-only MT5 quote bridge for AFA GOLD. No order API."""
+"""Read-only MT5 quote bridge for AFA GOLD. HTTPS on private interfaces; no order API."""
 import hmac
+import ipaddress
 import json
 import os
+import ssl
 import time
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 
 TOKEN = os.environ.get("AFA_BRIDGE_TOKEN", "")
-HOST, PORT = "127.0.0.1", int(os.environ.get("AFA_BRIDGE_PORT", "8765"))
+HOST = os.environ.get("AFA_BRIDGE_HOST", "127.0.0.1")
+PORT = int(os.environ.get("AFA_BRIDGE_PORT", "8765"))
+CERT_FILE = os.environ.get("AFA_BRIDGE_TLS_CERT", "")
+KEY_FILE = os.environ.get("AFA_BRIDGE_TLS_KEY", "")
 MT5_LOCK = threading.Lock()
+
 if len(TOKEN) < 24:
     raise SystemExit("Set AFA_BRIDGE_TOKEN to a random secret of at least 24 characters.")
 if not 1 <= PORT <= 65535:
     raise SystemExit("AFA_BRIDGE_PORT must be between 1 and 65535.")
+try:
+    BIND_ADDRESS = ipaddress.ip_address(HOST)
+except ValueError:
+    raise SystemExit("AFA_BRIDGE_HOST must be a literal interface IP address, not a hostname.")
+if not (BIND_ADDRESS.is_loopback or BIND_ADDRESS.is_private or BIND_ADDRESS.is_link_local):
+    # Includes public routable addresses. Never expose this service on a public interface.
+    raise SystemExit("AFA_BRIDGE_HOST must be loopback or a private/link-local interface IP.")
+
+USE_TLS = bool(CERT_FILE or KEY_FILE)
+if USE_TLS and not (CERT_FILE and KEY_FILE):
+    raise SystemExit("Set both AFA_BRIDGE_TLS_CERT and AFA_BRIDGE_TLS_KEY.")
+if not BIND_ADDRESS.is_loopback and not USE_TLS:
+    raise SystemExit("Non-loopback binding requires HTTPS certificate and private key.")
 
 try:
     import MetaTrader5 as mt5
@@ -47,7 +66,6 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(400, {"connected": False, "error": "invalid_symbol"})
             return
         symbol = symbol_values[0]
-        # The MT5 Python API has process-global terminal state. Serialize initialize/read/shutdown.
         with MT5_LOCK:
             if not mt5.initialize():
                 self.reply(503, {"connected": False, "error": "terminal_unavailable"})
@@ -81,11 +99,11 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply(503, {"connected": False, "error": "quote_read_failed"})
             finally:
                 mt5.shutdown()
-    
+
     def reply(self, status, data):
-        raw = json.dumps(data, separators=(",", ":")).encode()
+        raw = json.dumps(data, separators=(",", ":")).encode("utf-8")
         self.send_response(status)
-        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(raw)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("Pragma", "no-cache")
@@ -97,8 +115,27 @@ class Handler(BaseHTTPRequestHandler):
             pass
 
     def log_message(self, fmt, *args):
-        # Do not log query strings, tokens or quote payloads.
+        # Never log query strings, tokens or quote payloads.
         print("bridge: request completed")
 
-print(f"AFA read-only bridge listening on {HOST}:{PORT}; loopback only.")
-ThreadingHTTPServer((HOST, PORT), Handler).serve_forever()
+class BridgeServer(ThreadingHTTPServer):
+    daemon_threads = True
+    allow_reuse_address = False
+
+server = BridgeServer((str(BIND_ADDRESS), PORT), Handler)
+if USE_TLS:
+    tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    tls.minimum_version = ssl.TLSVersion.TLSv1_2
+    try:
+        tls.load_cert_chain(certfile=CERT_FILE, keyfile=KEY_FILE)
+    except (OSError, ssl.SSLError) as exc:
+        server.server_close()
+        raise SystemExit("Unable to load bridge TLS certificate/key.") from exc
+    server.socket = tls.wrap_socket(server.socket, server_side=True)
+
+scheme = "https" if USE_TLS else "http"
+print(f"AFA read-only bridge listening on {scheme}://{HOST}:{PORT}; no order API.")
+try:
+    server.serve_forever()
+finally:
+    server.server_close()
