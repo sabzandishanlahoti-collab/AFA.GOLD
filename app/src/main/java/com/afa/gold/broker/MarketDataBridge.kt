@@ -9,11 +9,12 @@ import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
 
 /**
- * Configurable HTTPS-only read-only quote adapter for a companion MT5 bridge.
- * It intentionally exposes quote retrieval only; no order/account APIs.
+ * HTTPS-only read-only quote adapter for the companion MT5 bridge.
+ * Bearer token is supplied by the caller; never logged or persisted here.
  */
 class ReadOnlyHttpQuoteBridge(
     private val baseUrl: String,
+    private val bearerToken: String,
     private val expectedSymbol: String = "XAUUSD",
     private val connectTimeoutMillis: Int = 3_000,
     private val readTimeoutMillis: Int = 3_000,
@@ -28,7 +29,10 @@ class ReadOnlyHttpQuoteBridge(
             parsed.ref == null) { "Bridge URL must be a valid HTTPS URL without credentials, query or fragment." }
         validatedBaseUrl = parsed
         require(connectTimeoutMillis > 0 && readTimeoutMillis > 0)
-        require(expectedSymbol.isNotBlank())
+        require(expectedSymbol.isNotBlank() && expectedSymbol.length <= 32)
+        require(bearerToken.length >= 24 && !bearerToken.any { it.isWhitespace() }) {
+            "Bridge token must be at least 24 characters and contain no whitespace."
+        }
     }
 
     override suspend fun quote(): MarketDataState = withContext(Dispatchers.IO) {
@@ -42,6 +46,8 @@ class ReadOnlyHttpQuoteBridge(
                 connectTimeout = connectTimeoutMillis
                 readTimeout = readTimeoutMillis
                 setRequestProperty("Accept", "application/json")
+                setRequestProperty("Authorization", "Bearer " + bearerToken)
+                setRequestProperty("Cache-Control", "no-store")
             }
             if (connection.responseCode !in 200..299) return@withContext MarketDataState.Disconnected
             val body = connection.inputStream.bufferedReader().use { it.readText() }
