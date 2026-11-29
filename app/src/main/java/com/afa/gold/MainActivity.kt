@@ -344,6 +344,7 @@ fun AfaGoldScreen(
                     "ACCOUNT" -> {
                         StatusPanel(displayedMarketState, brokerSnapshot)
                         AccountPanel(accountMetrics, floatingProfit, brokerSnapshot?.account)
+                        PaperAccountRecoveryPanel(paperSnapshot)
                         BrokerConnectionSettings()
                     }
                 }
@@ -356,6 +357,29 @@ fun AfaGoldScreen(
                 letterSpacing = 0.5.sp,
                 modifier = Modifier.fillMaxWidth(),
             )
+        }
+    }
+}
+
+
+@Composable
+private fun PaperAccountRecoveryPanel(snapshot: com.afa.gold.core.PaperTradingSnapshot?) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(containerColor = Panel)
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            SectionHeading("PAPER ACCOUNT RECOVERY", if (snapshot == null) "NO SAVED ACCOUNT" else "LOCAL SNAPSHOT")
+            if (snapshot == null) {
+                Text("No paper account snapshot has been saved yet. A configured simulation engine and verified market quotes are required before trades can be opened.", color = Muted, fontSize = 10.sp)
+            } else {
+                StatusLine("VIRTUAL BALANCE", snapshot.balance.toPlainString(), Gold)
+                StatusLine("OPEN POSITIONS", snapshot.book.openPositions.size.toString(), Color.White)
+                StatusLine("RECORDED DEALS", snapshot.history.all().size.toString(), Color.White)
+                StatusLine("ACCOUNT RESTORE", "SNAPSHOT RECOVERED", Gold)
+                Text("Recovered locally • no broker execution • floating P/L requires fresh verified quotes", color = Muted, fontSize = 9.sp)
+            }
         }
     }
 }
