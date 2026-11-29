@@ -141,7 +141,7 @@ private fun BrokerConnectionSettings() {
             Text(
                 "Your broker connection is managed by AFA. Never enter your broker password in this field.",
                 color = Muted,
-                fontSize = 9.sp
+                fontSize = 14.sp
             )
         }
     }
@@ -163,7 +163,7 @@ private fun ReadOnlyBridgeSettingsPanel(onConfigurationChanged: () -> Unit) {
         colors = CardDefaults.cardColors(containerColor = Panel)) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
             SectionHeading("READ-ONLY QUOTE BRIDGE", "HTTPS • TEST ONLY")
-            Text("Requires an HTTPS endpoint reachable from this device. Never expose the desktop bridge directly to the public internet.", color = Muted, fontSize = 10.sp)
+            Text("Requires an HTTPS endpoint reachable from this device. Never expose the desktop bridge directly to the public internet.", color = Muted, fontSize = 13.sp)
             OutlinedTextField(endpoint, { endpoint=it }, modifier=Modifier.fillMaxWidth(), label={Text("HTTPS endpoint")}, singleLine=true)
             OutlinedTextField(token, { token=it }, modifier=Modifier.fillMaxWidth(), label={Text("Bearer token")}, singleLine=true, visualTransformation=PasswordVisualTransformation())
             OutlinedTextField(symbol, { symbol=it }, modifier=Modifier.fillMaxWidth(), label={Text("Symbol")}, singleLine=true)
@@ -730,7 +730,7 @@ private fun ChartPanel(
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
                             if (tickCandleSnapshot == null) "WAITING FOR VERIFIED TICK STREAM" else "WAITING FOR COMPLETED TICK CANDLE",
-                            color = Gold, fontSize = 11.sp, fontWeight = FontWeight.SemiBold
+                            color = Gold, fontSize = 14.sp, fontWeight = FontWeight.SemiBold
                         )
                         Text(
                             "No synthetic prices or candles are displayed",
@@ -1353,7 +1353,7 @@ private fun TradingWorkspaceNav(selected: String, persian: Boolean, onSelect: (S
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Bold
                         )
-                        Text(tab, fontSize = 9.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Normal)
+                        Text(if (persian) when (tab) { "CHART" -> "نمودار"; "SIGNALS" -> "سیگنال"; "TRADE" -> "معامله"; "HISTORY" -> "تاریخچه"; else -> "تنظیمات" } else tab, fontSize = 12.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Normal)
                     }
                 }
             }
