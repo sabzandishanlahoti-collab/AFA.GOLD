@@ -1,0 +1,27 @@
+package com.afa.gold.broker
+
+import kotlinx.coroutines.delay
+
+/**
+ * Lifecycle-bound polling session for the HTTPS read-only quote adapter.
+ * Emits only accepted quote states or explicit disconnected/rejected states.
+ * This is not an MT5 native tick stream and cannot submit orders.
+ */
+class ReadOnlyQuotePollingSession(
+    private val bridge: ReadOnlyHttpQuoteBridge,
+    private val intervalMillis: Long = 1_000L,
+    private val pipeline: MarketDataPipeline = MarketDataPipeline()
+) {
+    init {
+        require(intervalMillis >= 500L) { "Polling interval must be at least 500 ms." }
+    }
+
+    suspend fun collect(onState: (MarketDataState) -> Unit) {
+        onState(MarketDataState.Disconnected)
+        while (true) {
+            val result = bridge.quote()
+            onState(pipeline.refresh(result, System.currentTimeMillis()))
+            delay(intervalMillis)
+        }
+    }
+}
