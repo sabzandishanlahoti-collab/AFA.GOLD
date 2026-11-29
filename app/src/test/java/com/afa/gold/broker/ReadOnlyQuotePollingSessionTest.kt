@@ -1,5 +1,7 @@
 package com.afa.gold.broker
 
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -53,6 +55,23 @@ class ReadOnlyQuotePollingSessionTest {
         assertEquals(2, calls)
         assertEquals(3, emitted.size)
         assertTrue(emitted.all { it is MarketDataState.Disconnected })
+    }
+
+    @Test fun cancellationEmitsFinalDisconnectedStateAfterLiveQuote() = runBlocking {
+        val now = System.currentTimeMillis()
+        val live = MarketDataState.Live("XAUUSD", 2000.0, 2000.5, 0.5, 0, now)
+        val source = object : QuotePollingSource {
+            override suspend fun quote(): MarketDataState = live
+        }
+        val emitted = mutableListOf<MarketDataState>()
+        val job = launch {
+            ReadOnlyQuotePollingSession(source, 500).collect(emitted::add)
+        }
+        while (emitted.none { it is MarketDataState.Live }) kotlinx.coroutines.yield()
+        job.cancelAndJoin()
+        assertTrue(emitted.first() is MarketDataState.Disconnected)
+        assertTrue(emitted.any { it is MarketDataState.Live })
+        assertEquals(MarketDataState.Disconnected, emitted.last())
     }
 
     @Test fun rejectsTooFastPollingInterval() {
