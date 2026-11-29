@@ -27,6 +27,8 @@ import com.afa.gold.broker.TickCandleChartSnapshot
 import com.afa.gold.broker.TickCandleState
 import com.afa.gold.core.TradeHistory
 import com.afa.gold.core.TradeHistoryStore
+import com.afa.gold.core.PositionBook
+import com.afa.gold.core.PortfolioProfitSummary
 import java.io.File
 import java.math.BigDecimal
 import java.text.SimpleDateFormat
@@ -53,7 +55,10 @@ class MainActivity : ComponentActivity() {
 fun AfaGoldScreen(
     marketDataState: MarketDataState = MarketDataState.Disconnected,
     tickCandleSnapshot: TickCandleChartSnapshot? = null,
-    tickCandleSnapshots: StateFlow<TickCandleChartSnapshot>? = null
+    tickCandleSnapshots: StateFlow<TickCandleChartSnapshot>? = null,
+    positionBook: PositionBook? = null,
+    floatingProfit: PortfolioProfitSummary? = null,
+    accountMetrics: AccountMetrics? = null
 ) {
     val fallbackSnapshotFlow: Flow<TickCandleChartSnapshot?> = remember(tickCandleSnapshot) {
         flowOf(tickCandleSnapshot)
@@ -112,7 +117,8 @@ fun AfaGoldScreen(
                 }
             }
 
-            AccountPanel()
+            AccountPanel(accountMetrics, floatingProfit)
+            OpenPositionsPanel(positionBook, floatingProfit)
             TradeHistoryPanel(historyLoad.getOrNull(), historyLoad.exceptionOrNull())
             Text(
                 "FOUNDATION BUILD  •  LIVE FEED OFF  •  ORDER ROUTING OFF",
@@ -219,26 +225,110 @@ private fun ChartPanel(
 
 private fun price(value: Double): String = String.format(Locale.US, "%.2f", value)
 
+
+data class AccountMetrics(
+    val currency: String,
+    val balance: BigDecimal,
+    val equity: BigDecimal,
+    val freeMargin: BigDecimal
+)
+
 @Composable
-private fun AccountPanel() {
+private fun AccountPanel(
+    account: AccountMetrics?,
+    floatingProfit: PortfolioProfitSummary?
+) {
+    val number = remember { java.text.DecimalFormat("+#,##0.00;-#,##0.00;0.00") }
+    fun amount(value: BigDecimal): String = "${number.format(value)} ${account?.currency.orEmpty()}"
+
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(containerColor = Panel)
     ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            SectionHeading("ACCOUNT & RISK", "LOCKED")
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            SectionHeading("ACCOUNT & RISK", if (account == null) "NO BROKER SNAPSHOT" else account.currency)
             HorizontalDivider(color = Copper.copy(alpha = 0.45f))
-            StatusLine("EQUITY", "WAITING FOR ACCOUNT DATA", Muted)
-            StatusLine("FREE MARGIN", "WAITING FOR ACCOUNT DATA", Muted)
+            StatusLine("BALANCE", account?.let { amount(it.balance) } ?: "WAITING FOR ACCOUNT DATA", Muted)
+            StatusLine("EQUITY", account?.let { amount(it.equity) } ?: "WAITING FOR ACCOUNT DATA", Muted)
+            StatusLine("FREE MARGIN", account?.let { amount(it.freeMargin) } ?: "WAITING FOR ACCOUNT DATA", Muted)
+            val floating = floatingProfit?.netProfitLoss
+            StatusLine(
+                "FLOATING NET",
+                floating?.let(::amount) ?: "WAITING FOR VERIFIED QUOTES",
+                when {
+                    floating == null -> Muted
+                    floating >= BigDecimal.ZERO -> Gold
+                    else -> Color(0xFFE07A63)
+                }
+            )
+            if (floatingProfit?.rejectedPositionIds?.isNotEmpty() == true) {
+                Text(
+                    "UNPRICED POSITIONS: ${floatingProfit.rejectedPositionIds.size} • MISSING QUOTE OR CONTRACT SPEC",
+                    color = Color(0xFFE07A63),
+                    fontSize = 9.sp
+                )
+            }
             StatusLine("ORDER PERMISSION", "NOT AVAILABLE", Color(0xFFE07A63))
         }
     }
 }
 
+@Composable
+private fun OpenPositionsPanel(
+    book: PositionBook?,
+    floatingProfit: PortfolioProfitSummary?
+) {
+    val number = remember { java.text.DecimalFormat("+#,##0.00;-#,##0.00;0.00") }
+    val valuations = floatingProfit?.positions?.associate { it.first to it.second.netProfitLoss }.orEmpty()
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(containerColor = Panel)
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            SectionHeading("OPEN POSITIONS", book?.openPositions?.size?.let { "$it ACTIVE" } ?: "NO POSITION SNAPSHOT")
+            HorizontalDivider(color = Copper.copy(alpha = 0.45f))
+            val positions = book?.openPositions.orEmpty()
+            if (positions.isEmpty()) {
+                Text(
+                    if (book == null) "WAITING FOR POSITION BOOK" else "NO OPEN POSITIONS",
+                    color = Muted,
+                    fontSize = 10.sp
+                )
+            } else {
+                positions.forEach { position ->
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                "${position.side.name} • ${position.id}",
+                                color = Gold,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                valuations[position.id]?.let(number::format) ?: "UNPRICED",
+                                color = valuations[position.id]?.let {
+                                    if (it >= BigDecimal.ZERO) Gold else Color(0xFFE07A63)
+                                } ?: Muted,
+                                fontSize = 11.sp
+                            )
+                        }
+                        Text(
+                            "VOLUME ${position.remainingVolume.toPlainString()}  •  ENTRY ${position.entryPrice.toPlainString()}",
+                            color = Muted,
+                            fontSize = 9.sp
+                        )
+                    }
+                }
+            }
+            Text("LOCAL POSITION LEDGER • BROKER EXECUTION NOT CONNECTED", color = Muted, fontSize = 9.sp)
+        }
+    }
+}
 
 @Composable
 private fun TradeHistoryPanel(history: TradeHistory?, loadError: Throwable?) {
