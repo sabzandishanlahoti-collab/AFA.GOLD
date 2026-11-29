@@ -44,6 +44,22 @@ class MarketDataPipelineTest {
     }
 
     @Test
+    fun freshSecondaryFeedReplacesExpiredPrimaryFeed() {
+        val stalePrimary = pipeline.evaluate(Quote("XAUUSD", 2700.10, 2700.35, now - 6_000), now)
+        val freshSecondary = pipeline.evaluate(Quote("XAUUSD", 2701.10, 2701.35, now - 100), now)
+        val selected = pipeline.selectFresh(stalePrimary, freshSecondary, MarketDataState.Disconnected, now)
+        assertTrue(selected is MarketDataState.Live)
+        assertEquals(2701.10, (selected as MarketDataState.Live).bid, 0.000001)
+    }
+
+    @Test
+    fun expiredPrimaryDoesNotBecomeLiveWhenSecondaryIsDisconnected() {
+        val stalePrimary = pipeline.evaluate(Quote("XAUUSD", 2700.10, 2700.35, now - 6_000), now)
+        val selected = pipeline.selectFresh(stalePrimary, MarketDataState.Disconnected, MarketDataState.Disconnected, now)
+        assertEquals(MarketDataState.Rejected(QuoteRejection.STALE_QUOTE), selected)
+    }
+
+    @Test
     fun invalidSymbolNeverBecomesLive() {
         val state = pipeline.evaluate(Quote("EURUSD", 1.08, 1.081, now), now)
         assertEquals(
