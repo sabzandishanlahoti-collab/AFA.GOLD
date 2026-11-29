@@ -64,6 +64,53 @@ class MarketSignalAnalyzerTest {
     }
 
     @Test
+    fun revalidationExpiresSignalWithoutRenewingItsLifetime() {
+        val initial = analyzer.evaluate(breakoutCandles(), quote(), 30_000L)
+        assertTrue(initial.accepted)
+        val candidateExpiry = initial.candidate!!.expiresAtMillis
+        val checked = analyzer.revalidate(
+            evaluation = initial,
+            quote = quote(candidateExpiry - 100L),
+            latestCandleCloseTimeMillis = 20_000L,
+            nowMillis = candidateExpiry
+        )
+        assertFalse(checked.accepted)
+        assertEquals(SignalRejection.SIGNAL_EXPIRED, checked.rejection)
+        assertEquals(candidateExpiry, checked.candidate?.expiresAtMillis)
+    }
+
+    @Test
+    fun revalidationRejectsCandidateWhenCompletedCandlesBecomeStale() {
+        val initial = analyzer.evaluate(breakoutCandles(), quote(), 30_000L)
+        assertTrue(initial.accepted)
+        val checked = analyzer.revalidate(
+            evaluation = initial,
+            quote = quote(30_500L),
+            latestCandleCloseTimeMillis = 20_000L,
+            nowMillis = 80_001L
+        )
+        assertFalse(checked.accepted)
+        assertNull(checked.candidate)
+        assertEquals(SignalRejection.STALE_MARKET_DATA, checked.rejection)
+        assertTrue(checked.engineReports.all { it.approval == EngineApproval.PENDING })
+    }
+
+    @Test
+    fun revalidationRejectsWhenExecutableQuoteChanges() {
+        val initial = analyzer.evaluate(breakoutCandles(), quote(), 30_000L)
+        assertTrue(initial.accepted)
+        val movedQuote = Quote("XAUUSD", 2003.0, 2003.1, 30_500L)
+        val checked = analyzer.revalidate(
+            evaluation = initial,
+            quote = movedQuote,
+            latestCandleCloseTimeMillis = 20_000L,
+            nowMillis = 30_500L
+        )
+        assertFalse(checked.accepted)
+        assertEquals(SignalRejection.ENTRY_NOT_CURRENT_EXECUTABLE_PRICE, checked.rejection)
+    }
+
+    @Test
     fun spreadProxyCanRejectWithoutPretendingToMeasureOrderBookLiquidity() {
         val wideSpread = Quote("XAUUSD", 2002.0, 2002.6, 30_000L)
         val result = analyzer.evaluate(breakoutCandles(), wideSpread, 30_000L)

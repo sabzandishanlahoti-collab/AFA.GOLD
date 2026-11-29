@@ -186,6 +186,52 @@ class MarketSignalAnalyzer(
         )
     }
 
+    /**
+     * Rechecks an already-created signal as time passes without creating a fresh
+     * candidate from unchanged market data. This prevents a stale signal from
+     * receiving a renewed lifetime on every UI refresh.
+     */
+    fun revalidate(
+        evaluation: SignalEvaluation,
+        quote: Quote?,
+        latestCandleCloseTimeMillis: Long?,
+        nowMillis: Long,
+        expectedSymbol: String = "XAUUSD"
+    ): SignalEvaluation {
+        val candidate = evaluation.candidate ?: return evaluation
+        val candleAge = latestCandleCloseTimeMillis?.let { nowMillis - it }
+        if (latestCandleCloseTimeMillis == null ||
+            candleAge == null ||
+            candleAge < -FUTURE_TOLERANCE_MILLIS ||
+            candleAge > MAX_CANDLE_AGE_MILLIS
+        ) {
+            val pendingReports = EngineName.entries.map { engine ->
+                EngineReport(
+                    engine = engine,
+                    summary = "Waiting for a fresh completed broker tick candle",
+                    isValid = false,
+                    approval = EngineApproval.PENDING
+                )
+            }
+            return SignalEvaluation(
+                accepted = false,
+                candidate = null,
+                rejection = SignalRejection.STALE_MARKET_DATA,
+                engineReports = pendingReports
+            )
+        }
+        if (nowMillis >= candidate.expiresAtMillis) {
+            return evaluation.copy(accepted = false, rejection = SignalRejection.SIGNAL_EXPIRED)
+        }
+        return signalGate.evaluate(
+            reports = evaluation.engineReports,
+            candidate = candidate,
+            quote = quote,
+            expectedSymbol = expectedSymbol,
+            nowMillis = nowMillis
+        )
+    }
+
     private fun validCandles(candles: List<TickCandle>, expectedSymbol: String): Boolean {
         var previousCloseTime = 0L
         return candles.all { candle ->

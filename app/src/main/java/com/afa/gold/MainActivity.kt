@@ -11,6 +11,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -54,6 +55,7 @@ import java.util.Locale
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.delay
 
 private val Gold = Color(0xFFD8AE48)
 private val Copper = Color(0xFF9B7040)
@@ -162,7 +164,14 @@ fun AfaGoldScreen(
     val brokerSnapshotFlow: Flow<BrokerReadOnlySnapshot?> = brokerReadOnlySnapshots ?: remember { flowOf(null) }
     val brokerSnapshot by brokerSnapshotFlow.collectAsState(initial = null)
     val displayedMarketState = brokerSnapshot?.market ?: marketDataState
-    val analysisNowMillis = System.currentTimeMillis()
+    var analysisNowMillis by remember { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(500L)
+            analysisNowMillis = System.currentTimeMillis()
+        }
+    }
+    val signalAnalyzer = remember { MarketSignalAnalyzer() }
     val analysisQuote = (displayedMarketState as? MarketDataState.Live)?.let { live ->
         Quote(
             symbol = live.symbol,
@@ -171,10 +180,19 @@ fun AfaGoldScreen(
             timestampMillis = live.timestampMillis
         )
     }
-    val analyzedSignal = remember(displayedTickSnapshot, displayedMarketState, signalEvaluation) {
-        signalEvaluation ?: MarketSignalAnalyzer().evaluate(
+    val initialSignalEvaluation = remember(displayedTickSnapshot, displayedMarketState, signalEvaluation) {
+        signalEvaluation ?: signalAnalyzer.evaluate(
             candles = displayedTickSnapshot?.candles.orEmpty(),
             quote = analysisQuote,
+            nowMillis = System.currentTimeMillis()
+        )
+    }
+    val latestCandleCloseTime = displayedTickSnapshot?.candles?.lastOrNull()?.closeTimeMillis
+    val analyzedSignal = remember(initialSignalEvaluation, analysisQuote, latestCandleCloseTime, analysisNowMillis) {
+        signalAnalyzer.revalidate(
+            evaluation = initialSignalEvaluation,
+            quote = analysisQuote,
+            latestCandleCloseTimeMillis = latestCandleCloseTime,
             nowMillis = analysisNowMillis
         )
     }
@@ -188,7 +206,10 @@ fun AfaGoldScreen(
     }
     var paperActionStatus by remember { mutableStateOf<String?>(null) }
     val paperQuote = (displayedMarketState as? MarketDataState.Live)
-        ?.takeIf { it.ageMillis in 0L..5_000L }
+        ?.takeIf {
+            val currentAge = analysisNowMillis - it.timestampMillis
+            currentAge in 0L..5_000L
+        }
         ?.let {
             runCatching {
                 PositionMarketQuote(BigDecimal.valueOf(it.bid), BigDecimal.valueOf(it.ask))
