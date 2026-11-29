@@ -14,6 +14,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -24,6 +25,12 @@ import androidx.compose.ui.unit.sp
 import com.afa.gold.broker.MarketDataState
 import com.afa.gold.broker.TickCandleChartSnapshot
 import com.afa.gold.broker.TickCandleState
+import com.afa.gold.core.TradeHistory
+import com.afa.gold.core.TradeHistoryStore
+import java.io.File
+import java.math.BigDecimal
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
@@ -53,6 +60,10 @@ fun AfaGoldScreen(
     }
     val snapshotSource: Flow<TickCandleChartSnapshot?> = tickCandleSnapshots ?: fallbackSnapshotFlow
     val displayedTickSnapshot by snapshotSource.collectAsState(initial = tickCandleSnapshot)
+    val context = LocalContext.current
+    val historyLoad = remember(context) {
+        runCatching { TradeHistoryStore(File(context.filesDir, "trade-history.afa")).load() }
+    }
 
     MaterialTheme {
         Column(
@@ -102,6 +113,7 @@ fun AfaGoldScreen(
             }
 
             AccountPanel()
+            TradeHistoryPanel(historyLoad.getOrNull(), historyLoad.exceptionOrNull())
             Text(
                 "FOUNDATION BUILD  •  LIVE FEED OFF  •  ORDER ROUTING OFF",
                 color = Muted,
@@ -223,6 +235,76 @@ private fun AccountPanel() {
             StatusLine("EQUITY", "WAITING FOR ACCOUNT DATA", Muted)
             StatusLine("FREE MARGIN", "WAITING FOR ACCOUNT DATA", Muted)
             StatusLine("ORDER PERMISSION", "NOT AVAILABLE", Color(0xFFE07A63))
+        }
+    }
+}
+
+
+@Composable
+private fun TradeHistoryPanel(history: TradeHistory?, loadError: Throwable?) {
+    val summary = history?.summary()
+    val number = java.text.DecimalFormat("+#,##0.00;-#,##0.00;0.00")
+    fun money(value: BigDecimal): String = number.format(value)
+    val dateFormat = remember { SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US) }
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(containerColor = Panel)
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            SectionHeading("TRADE HISTORY", if (summary == null) "UNAVAILABLE" else "${summary.dealCount} DEALS")
+            HorizontalDivider(color = Copper.copy(alpha = 0.45f))
+            when {
+                loadError != null -> {
+                    Text("HISTORY FILE ERROR • DATA NOT DISCARDED", color = Color(0xFFE07A63), fontSize = 11.sp)
+                    Text(loadError.message ?: "Unable to read local trade history", color = Muted, fontSize = 10.sp)
+                }
+                summary == null -> Text("TRADE HISTORY UNAVAILABLE", color = Muted, fontSize = 11.sp)
+                else -> {
+                    StatusLine("REALIZED GROSS", money(summary.grossProfitLoss), Color.White)
+                    StatusLine("COMMISSION", money(summary.commission), Muted)
+                    StatusLine("SWAP", money(summary.swap), Muted)
+                    StatusLine("FEES", money(summary.fees), Muted)
+                    StatusLine(
+                        "REALIZED NET",
+                        money(summary.netProfitLoss),
+                        if (summary.netProfitLoss >= BigDecimal.ZERO) Gold else Color(0xFFE07A63)
+                    )
+                    StatusLine("WINS / LOSSES", "${summary.winningDeals} / ${summary.losingDeals}", Muted)
+                    HorizontalDivider(color = Copper.copy(alpha = 0.3f))
+                    val deals = history!!.all().take(20)
+                    if (deals.isEmpty()) {
+                        Text("NO CLOSED DEALS RECORDED", color = Muted, fontSize = 10.sp)
+                    } else {
+                        deals.forEach { deal ->
+                            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text("${deal.symbol} • ${deal.side.name} • ${deal.entry.name}", color = Color.White, fontSize = 10.sp)
+                                    Text(
+                                        money(deal.netProfitLoss),
+                                        color = if (deal.netProfitLoss >= BigDecimal.ZERO) Gold else Color(0xFFE07A63),
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                                Text(
+                                    "${dateFormat.format(Date(deal.timestampMillis))}  •  VOL ${deal.volume.toPlainString()}  •  ${deal.reason.name}",
+                                    color = Muted,
+                                    fontSize = 9.sp
+                                )
+                            }
+                        }
+                    }
+                    Text("LOCAL JOURNAL • BROKER DEAL IMPORT NOT CONNECTED", color = Muted, fontSize = 9.sp)
+                }
+            }
         }
     }
 }
