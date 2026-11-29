@@ -58,6 +58,28 @@ class CandleHistoryServiceTest {
     }
 
     @Test
+    fun rejectsCandlesOutsideRequestedTimeWindow() {
+        val outside = candle.copy(openTimeMillis = request.toMillis, closeTimeMillis = request.toMillis + 60_000L)
+        val service = CandleHistoryService(CandleHistoryPort { listOf(outside) })
+        assertEquals(
+            CandleHistoryState.Rejected(CandleRejection.INVALID_TIME_RANGE),
+            runSuspend { service.load(request) }
+        )
+    }
+
+    @Test
+    fun rejectsMoreCandlesThanRequestedLimit() {
+        val service = CandleHistoryService(CandleHistoryPort { listOf(candle, candle.copy(
+            openTimeMillis = 61_000L,
+            closeTimeMillis = 121_000L
+        )) })
+        assertEquals(
+            CandleHistoryState.Rejected(CandleRejection.INVALID_RESPONSE),
+            runSuspend { service.load(request.copy(limit = 1)) }
+        )
+    }
+
+    @Test
     fun convertsSourceFailureToRejectedState() {
         val service = CandleHistoryService(CandleHistoryPort { throw IllegalStateException("offline") })
         assertEquals(

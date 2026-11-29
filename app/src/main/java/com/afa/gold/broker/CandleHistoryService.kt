@@ -17,7 +17,21 @@ class CandleHistoryService(
         }
 
         return try {
-            pipeline.evaluate(source.fetchHistory(request))
+            when (val state = pipeline.evaluate(source.fetchHistory(request))) {
+                is CandleHistoryState.Verified -> {
+                    val candles = state.candles
+                    when {
+                        candles.size > request.limit ->
+                            CandleHistoryState.Rejected(CandleRejection.INVALID_RESPONSE)
+                        candles.any {
+                            it.openTimeMillis < request.fromMillis ||
+                                it.openTimeMillis >= request.toMillis
+                        } -> CandleHistoryState.Rejected(CandleRejection.INVALID_TIME_RANGE)
+                        else -> state
+                    }
+                }
+                else -> state
+            }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {

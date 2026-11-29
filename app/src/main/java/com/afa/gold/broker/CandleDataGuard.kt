@@ -22,6 +22,7 @@ enum class CandleRejection {
     INCONSISTENT_OHLC,
     INVALID_VOLUME,
     INVALID_REQUEST,
+    INVALID_RESPONSE,
     SOURCE_FAILURE
 }
 
