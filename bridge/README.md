@@ -6,7 +6,7 @@ This companion reads the current bid/ask for one symbol from a running MetaTrade
 
 1. Install Python 3.10+ and run `py -m pip install MetaTrader5`.
 2. Keep MetaTrader 5 running and logged in.
-3. In PowerShell, set a random token of at least 24 characters:
+3. In PowerShell, set a random URL-safe token of 24-256 characters:
    `$env:AFA_BRIDGE_TOKEN="use-a-long-random-secret-here"`
 4. Run `py mt5_readonly_bridge.py`.
 
@@ -32,7 +32,7 @@ The phone must reach the desktop through a private VPN (or an equivalently restr
 5. Restrict the desktop firewall so TCP port 8765 is reachable only from the phone/VPN subnet or the phone's VPN address. Do not create a router port-forward.
 6. Configure the Android adapter with an endpoint such as `https://desktop-vpn.example.net:8765` (use a hostname present in the certificate SAN), the same bearer token, and the exact MT5 symbol name.
 
-The server uses TLS 1.2 or newer in phone mode. Android keeps normal hostname and certificate-chain verification, sends a bearer token, rejects redirects, bounds the response, and validates quote symbol/prices/timestamp before publishing a live quote.
+The server uses TLS 1.2 or newer in phone mode. Tokens must use only letters, digits, dot, underscore, tilde or hyphen. The MT5 session stays initialized across quote polls, worker concurrency is capped, and idle request sockets time out. Android keeps normal hostname and certificate-chain verification, sends a bearer token, rejects redirects, bounds the response, and validates quote symbol/prices/timestamp before publishing a live quote.
 
 ## Security and data limitations
 
