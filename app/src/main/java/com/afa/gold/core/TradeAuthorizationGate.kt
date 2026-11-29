@@ -76,7 +76,7 @@ class TradeAuthorizationGate(
         if (aggregate > risk.maxAggregateVolume) {
             return reject(AuthorizationRejection.AGGREGATE_VOLUME_EXCEEDED)
         }
-        if (risk.accountMode == AccountMode.UNKNOWN && open.isNotEmpty()) {
+        if (risk.accountMode == AccountMode.UNKNOWN) {
             return reject(AuthorizationRejection.ACCOUNT_MODE_UNVERIFIED)
         }
         if (risk.accountMode == AccountMode.NETTING && open.isNotEmpty()) {
