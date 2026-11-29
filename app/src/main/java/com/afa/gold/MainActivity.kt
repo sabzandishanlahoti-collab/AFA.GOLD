@@ -38,6 +38,8 @@ import com.afa.gold.core.PositionSide
 import com.afa.gold.core.TradeHistoryStore
 import com.afa.gold.core.PositionBook
 import com.afa.gold.core.PortfolioProfitSummary
+import com.afa.gold.core.PaperTradingEngine
+import com.afa.gold.core.PositionMarketQuote
 import java.io.File
 import java.math.BigDecimal
 import java.text.SimpleDateFormat
@@ -142,7 +144,8 @@ fun AfaGoldScreen(
     accountMetrics: AccountMetrics? = null,
     brokerReadOnlySnapshots: StateFlow<BrokerReadOnlySnapshot>? = null,
     onClosePosition: ((String) -> Unit)? = null,
-    onCloseAllPositions: (() -> Unit)? = null
+    onCloseAllPositions: (() -> Unit)? = null,
+    paperTradingEngine: PaperTradingEngine? = null
 ) {
     val fallbackSnapshotFlow: Flow<TickCandleChartSnapshot?> = remember(tickCandleSnapshot) {
         flowOf(tickCandleSnapshot)
@@ -157,6 +160,44 @@ fun AfaGoldScreen(
         runCatching { TradeHistoryStore(File(context.filesDir, "trade-history.afa")).load() }
     }
     var selectedWorkspace by remember { mutableStateOf("CHART") }
+    var paperSnapshot by remember(paperTradingEngine) {
+        mutableStateOf(paperTradingEngine?.snapshot())
+    }
+    var paperActionStatus by remember { mutableStateOf<String?>(null) }
+    val paperQuote = (displayedMarketState as? MarketDataState.Live)
+        ?.takeIf { it.ageMillis in 0L..5_000L }
+        ?.let {
+            runCatching {
+                PositionMarketQuote(BigDecimal.valueOf(it.bid), BigDecimal.valueOf(it.ask))
+            }.getOrNull()
+        }
+    val activePositionBook = paperSnapshot?.book ?: positionBook
+    val closeOne: ((String) -> Unit)? = when {
+        paperTradingEngine != null && paperQuote != null -> { id ->
+            val result = paperTradingEngine.close(id, paperQuote, System.currentTimeMillis())
+            paperSnapshot = result.state
+            paperActionStatus = if (result.accepted) "PAPER POSITION CLOSED • $id"
+                else "PAPER CLOSE REJECTED • ${result.error}"
+        }
+        paperTradingEngine != null -> null
+        else -> onClosePosition
+    }
+    val closeEvery: (() -> Unit)? = when {
+        paperTradingEngine != null && paperQuote != null -> {
+            val symbols = paperSnapshot?.book?.openPositions.orEmpty().mapNotNull { it.symbol }.distinct()
+            if (symbols.size == 1) ({
+                val result = paperTradingEngine.closeAll(
+                    mapOf(symbols.single() to paperQuote),
+                    System.currentTimeMillis()
+                )
+                paperSnapshot = result.state
+                paperActionStatus = if (result.accepted) "PAPER CLOSE ALL COMPLETE • ${result.closedPositionIds.size} POSITIONS"
+                    else "PAPER CLOSE ALL REJECTED • ${result.error}"
+            }) else null
+        }
+        paperTradingEngine != null -> null
+        else -> onCloseAllPositions
+    }
 
     MaterialTheme {
         Column(
@@ -193,11 +234,12 @@ fun AfaGoldScreen(
                     "TRADE" -> {
                         AccountPanel(accountMetrics, floatingProfit, brokerSnapshot?.account)
                         OpenPositionsPanel(
-                            positionBook,
+                            activePositionBook,
                             floatingProfit,
                             brokerSnapshot?.positions,
-                            onClosePosition,
-                            onCloseAllPositions
+                            closeOne,
+                            closeEvery,
+                            paperActionStatus
                         )
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             SectionHeading("AFA ENGINE DESK", "6 CORE MODULES")
@@ -209,7 +251,7 @@ fun AfaGoldScreen(
                             }
                         }
                     }
-                    "HISTORY" -> TradeHistoryPanel(historyLoad.getOrNull(), historyLoad.exceptionOrNull())
+                    "HISTORY" -> TradeHistoryPanel(paperSnapshot?.history ?: historyLoad.getOrNull(), historyLoad.exceptionOrNull())
                     "ACCOUNT" -> {
                         StatusPanel(displayedMarketState, brokerSnapshot)
                         AccountPanel(accountMetrics, floatingProfit, brokerSnapshot?.account)
@@ -459,7 +501,8 @@ private fun OpenPositionsPanel(
     floatingProfit: PortfolioProfitSummary?,
     brokerPositionState: BrokerPositionDataState? = null,
     onClosePosition: ((String) -> Unit)? = null,
-    onCloseAllPositions: (() -> Unit)? = null
+    onCloseAllPositions: (() -> Unit)? = null,
+    actionStatus: String? = null
 ) {
     val number = remember { java.text.DecimalFormat("+#,##0.00;-#,##0.00;0.00") }
     val valuations = floatingProfit?.positions?.associate { it.first to it.second.netProfitLoss }.orEmpty()
@@ -540,8 +583,11 @@ private fun OpenPositionsPanel(
                     }
                 }
             }
+            if (actionStatus != null) {
+                Text(actionStatus, color = if (actionStatus.contains("REJECTED")) Color(0xFFE07A63) else Gold, fontSize = 9.sp)
+            }
             if (onClosePosition == null || onCloseAllPositions == null) {
-                Text("CLOSE CONTROLS LOCKED • ORDER ROUTING NOT CONNECTED", color = Muted, fontSize = 9.sp)
+                Text("CLOSE CONTROLS LOCKED • VERIFIED PAPER ENGINE + QUOTE REQUIRED", color = Muted, fontSize = 9.sp)
             }
             when (brokerPositionState) {
                 is BrokerPositionDataState.Verified -> Text("BROKER SNAPSHOT RECONCILED • ${brokerPositionState.asOfMillis}", color = Gold, fontSize = 9.sp)
