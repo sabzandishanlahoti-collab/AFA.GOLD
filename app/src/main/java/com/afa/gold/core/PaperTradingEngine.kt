@@ -73,6 +73,13 @@ data class PaperTradingSnapshot(
     val history: TradeHistory
 )
 
+data class PaperProtectionResult(
+    val accepted: Boolean,
+    val triggeredPositionIds: List<String>,
+    val error: PaperTradingError? = null,
+    val state: PaperTradingSnapshot
+)
+
 /**
  * In-memory paper account with explicit bid/ask fills and per-side costs.
  * Long opens at ask/closes at bid; short opens at bid/closes at ask.
@@ -100,7 +107,9 @@ class PaperTradingEngine(
         side: PositionSide,
         volume: BigDecimal,
         quote: PositionMarketQuote,
-        timestampMillis: Long
+        timestampMillis: Long,
+        stopLoss: BigDecimal? = null,
+        takeProfit: BigDecimal? = null
     ): PaperTradingResult {
         if (positionId.isBlank() || symbol.isBlank() || volume <= BigDecimal.ZERO ||
             timestampMillis < 0 || !validQuote(quote)
@@ -112,6 +121,17 @@ class PaperTradingEngine(
         ) return result(PaperTradingError.INVALID_INPUT)
 
         val fillPrice = if (side == PositionSide.LONG) quote.ask else quote.bid
+        val protectionValid = when (side) {
+            PositionSide.LONG ->
+                (stopLoss == null || stopLoss < fillPrice) &&
+                    (takeProfit == null || takeProfit > fillPrice)
+            PositionSide.SHORT ->
+                (stopLoss == null || stopLoss > fillPrice) &&
+                    (takeProfit == null || takeProfit < fillPrice)
+        }
+        if (!protectionValid || stopLoss?.let { it <= BigDecimal.ZERO } == true ||
+            takeProfit?.let { it <= BigDecimal.ZERO } == true
+        ) return result(PaperTradingError.INVALID_INPUT)
         val commission = config.commissionPerLotPerSide.multiply(volume)
         val fees = config.feesPerLotPerSide.multiply(volume)
         val operation = if (side == PositionSide.LONG) TradeOperation.OPEN_LONG else TradeOperation.OPEN_SHORT
@@ -123,6 +143,8 @@ class PaperTradingEngine(
                 volume = volume,
                 entryPrice = fillPrice,
                 costs = commission + fees,
+                stopLoss = stopLoss,
+                takeProfit = takeProfit,
                 timestampMillis = timestampMillis,
                 symbol = symbol
             ),
@@ -238,6 +260,54 @@ class PaperTradingEngine(
             closedIds += position.id
         }
         return PaperTradingCloseAllResult(true, closedIds, state = snapshot())
+    }
+
+    /**
+     * Evaluates broker-supplied quotes against stored protective levels.
+     * Long positions trigger on bid; short positions trigger on ask.
+     * All required quotes are validated before any triggered position is closed.
+     */
+    @Synchronized
+    fun processProtection(
+        quoteBySymbol: Map<String, PositionMarketQuote>,
+        timestampMillis: Long
+    ): PaperProtectionResult {
+        if (timestampMillis < 0) {
+            return PaperProtectionResult(false, emptyList(), PaperTradingError.INVALID_QUOTE, snapshot())
+        }
+        val protected = book.openPositions.filter { it.stopLoss != null || it.takeProfit != null }
+        if (protected.isEmpty()) return PaperProtectionResult(true, emptyList(), state = snapshot())
+
+        val quotes = protected.associate { position ->
+            val symbol = position.symbol
+                ?: return PaperProtectionResult(false, emptyList(), PaperTradingError.INVALID_QUOTE, snapshot())
+            val quote = quoteBySymbol[symbol]
+                ?: return PaperProtectionResult(false, emptyList(), PaperTradingError.INVALID_QUOTE, snapshot())
+            if (!validQuote(quote)) {
+                return PaperProtectionResult(false, emptyList(), PaperTradingError.INVALID_QUOTE, snapshot())
+            }
+            position.id to quote
+        }
+        val triggered = protected.filter { position ->
+            val quote = quotes.getValue(position.id)
+            when (position.side) {
+                PositionSide.LONG ->
+                    (position.stopLoss != null && quote.bid <= position.stopLoss) ||
+                        (position.takeProfit != null && quote.bid >= position.takeProfit)
+                PositionSide.SHORT ->
+                    (position.stopLoss != null && quote.ask >= position.stopLoss) ||
+                        (position.takeProfit != null && quote.ask <= position.takeProfit)
+            }
+        }
+        val closed = mutableListOf<String>()
+        for (position in triggered) {
+            val result = close(position.id, quotes.getValue(position.id), timestampMillis)
+            if (!result.accepted) {
+                return PaperProtectionResult(false, closed, result.error, snapshot())
+            }
+            closed += position.id
+        }
+        return PaperProtectionResult(true, closed, state = snapshot())
     }
 
     @Synchronized

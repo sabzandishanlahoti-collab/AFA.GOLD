@@ -122,4 +122,66 @@ class PaperTradingEngineTest {
         assertEquals(0, restored.snapshot().balance.compareTo(BigDecimal("10075")))
     }
 
+    @Test fun longStopLossClosesAtBidAndRealizesNetResult() {
+        val engine = PaperTradingEngine(config)
+        assertTrue(engine.open(
+            "L-SL", "XAUUSD", PositionSide.LONG, BigDecimal.ONE, quote, 1,
+            stopLoss = BigDecimal("1999.00"), takeProfit = BigDecimal("2010.00")
+        ).accepted)
+        val result = engine.processProtection(
+            mapOf("XAUUSD" to PositionMarketQuote(BigDecimal("1998.90"), BigDecimal("1999.10"))),
+            2
+        )
+        assertTrue(result.accepted)
+        assertEquals(listOf("L-SL"), result.triggeredPositionIds)
+        assertEquals(PositionStatus.CLOSED, result.state.book.positions.single().status)
+        assertEquals(0, result.state.balance.compareTo(BigDecimal("9865.00")))
+    }
+
+    @Test fun shortTakeProfitTriggersOnAskAndClosesPosition() {
+        val engine = PaperTradingEngine(config)
+        assertTrue(engine.open(
+            "S-TP", "XAUUSD", PositionSide.SHORT, BigDecimal.ONE, quote, 1,
+            stopLoss = BigDecimal("2010.00"), takeProfit = BigDecimal("1990.00")
+        ).accepted)
+        val result = engine.processProtection(
+            mapOf("XAUUSD" to PositionMarketQuote(BigDecimal("1989.80"), BigDecimal("1990.00"))),
+            2
+        )
+        assertTrue(result.accepted)
+        assertEquals(listOf("S-TP"), result.triggeredPositionIds)
+        assertEquals(PositionStatus.CLOSED, result.state.book.positions.single().status)
+    }
+
+    @Test fun invalidProtectiveLevelsAreRejectedAtEntry() {
+        val engine = PaperTradingEngine(config)
+        val result = engine.open(
+            "L-BAD", "XAUUSD", PositionSide.LONG, BigDecimal.ONE, quote, 1,
+            stopLoss = BigDecimal("2001.00"), takeProfit = BigDecimal("1999.00")
+        )
+        assertFalse(result.accepted)
+        assertEquals(PaperTradingError.INVALID_INPUT, result.error)
+        assertTrue(result.state.book.openPositions.isEmpty())
+    }
+
+    @Test fun protectionWaitsForQuotesForEveryProtectedSymbolWithoutPartialClose() {
+        val engine = PaperTradingEngine(config)
+        assertTrue(engine.open(
+            "L1", "XAUUSD", PositionSide.LONG, BigDecimal.ONE, quote, 1,
+            stopLoss = BigDecimal("1999.00")
+        ).accepted)
+        assertTrue(engine.open(
+            "L2", "EURUSD", PositionSide.LONG, BigDecimal.ONE, quote, 1,
+            stopLoss = BigDecimal("1999.00")
+        ).accepted)
+        val result = engine.processProtection(
+            mapOf("XAUUSD" to PositionMarketQuote(BigDecimal("1998.00"), BigDecimal("1998.20"))),
+            2
+        )
+        assertFalse(result.accepted)
+        assertTrue(result.triggeredPositionIds.isEmpty())
+        assertEquals(2, result.state.book.openPositions.size)
+    }
+
+
 }
