@@ -1,0 +1,44 @@
+package com.afa.gold.broker
+
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class TickCandleChartControllerTest {
+
+    @Test
+    fun publishesCompletedBrokerCandlesAndRetainsHistoryOnStop() = runBlocking {
+        val port = TickDataPort { symbol, onTick ->
+            onTick(MarketTick(symbol, 1_000L, 2_600.10, 1.0, TickPriceBasis.BID))
+            onTick(MarketTick(symbol, 2_000L, 2_600.20, 1.0, TickPriceBasis.BID))
+            awaitCancellation()
+        }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val store = TickCandleChartStore(ticksPerCandle = 2)
+        val controller = TickCandleChartController(scope, port, store)
+
+        try {
+            val firstJob = controller.start()
+            assertSame(firstJob, controller.start())
+            assertEquals(1, controller.snapshots.value.candles.size)
+
+            controller.stop()
+
+            assertTrue(firstJob.isCancelled)
+            assertEquals(1, controller.snapshots.value.candles.size)
+            assertEquals(
+                TickCandleState.Disconnected,
+                controller.snapshots.value.streamState
+            )
+        } finally {
+            scope.cancel()
+        }
+    }
+}
