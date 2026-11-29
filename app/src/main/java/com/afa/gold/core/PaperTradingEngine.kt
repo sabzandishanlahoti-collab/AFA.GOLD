@@ -75,6 +75,8 @@ class PaperTradingEngine(
     private val config: PaperTradingConfig,
     private val profitCalculator: PositionProfitCalculator = PositionProfitCalculator()
 ) {
+    val instrumentSpec: PaperInstrumentSpec? get() = config.instrumentSpec
+
     private var balance: BigDecimal = config.startingBalance
     private var book: PositionBook = PositionBook()
     private var deals: TradeHistory = TradeHistory()

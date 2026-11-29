@@ -233,13 +233,6 @@ fun AfaGoldScreen(
                     }
                     "TRADE" -> {
                         AccountPanel(accountMetrics, floatingProfit, brokerSnapshot?.account)
-                        PaperOrderTicket(
-                            engine = paperTradingEngine,
-                            quote = paperQuote,
-                            marketSymbol = (displayedMarketState as? MarketDataState.Live)?.symbol,
-                            onSnapshot = { paperSnapshot = it },
-                            onStatus = { paperActionStatus = it }
-                        )
                         OpenPositionsPanel(
                             activePositionBook,
                             floatingProfit,
@@ -248,15 +241,16 @@ fun AfaGoldScreen(
                             closeEvery,
                             paperActionStatus
                         )
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            SectionHeading("AFA ENGINE DESK", "6 CORE MODULES")
-                            val engines = listOf("FLOW", "LIQUIDITY", "STRUCTURE", "VOLATILITY", "SNIPER", "RISK")
-                            engines.chunked(2).forEach { pair ->
-                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    pair.forEach { engine -> EngineCard(engine, Modifier.weight(1f)) }
-                                }
-                            }
-                        }
+                    }
+                    "SIGNALS" -> {
+                        SignalCenterPanel()
+                        PaperOrderTicket(
+                            engine = paperTradingEngine,
+                            quote = paperQuote,
+                            marketSymbol = (displayedMarketState as? MarketDataState.Live)?.symbol,
+                            onSnapshot = { paperSnapshot = it },
+                            onStatus = { paperActionStatus = it }
+                        )
                     }
                     "HISTORY" -> TradeHistoryPanel(paperSnapshot?.history ?: historyLoad.getOrNull(), historyLoad.exceptionOrNull())
                     "ACCOUNT" -> {
@@ -817,6 +811,36 @@ private fun TradeHistoryPanel(history: TradeHistory?, loadError: Throwable?) {
 }
 
 @Composable
+private fun SignalCenterPanel() {
+    val engines = listOf("FLOW", "LIQUIDITY", "STRUCTURE", "VOLATILITY", "SNIPER", "RISK")
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(containerColor = Panel)
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            SectionHeading("SIGNAL CENTER", "AUTO ANALYSIS")
+            StatusLine("SIGNAL ENGINE", "NOT CONNECTED", Color(0xFFE07A63))
+            StatusLine("CURRENT DIRECTION", "NO SIGNAL", Muted)
+            StatusLine("BUY SETUP", "WAITING FOR ENGINE", Muted)
+            StatusLine("SELL SETUP", "WAITING FOR ENGINE", Muted)
+            Text(
+                "Signals will appear only after verified market data and all required engine checks. No simulated BUY/SELL recommendation is shown.",
+                color = Muted,
+                fontSize = 10.sp
+            )
+            HorizontalDivider(color = Copper.copy(alpha = 0.45f))
+            SectionHeading("AFA DECISION DESK", "6 CORE MODULES")
+            engines.chunked(2).forEach { pair ->
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    pair.forEach { engine -> EngineCard(engine, Modifier.weight(1f)) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun EngineCard(name: String, modifier: Modifier = Modifier) {
     Card(
         modifier = modifier,
@@ -865,7 +889,7 @@ private fun StatusLine(label: String, value: String, valueColor: Color) {
 
 @Composable
 private fun TradingWorkspaceNav(selected: String, onSelect: (String) -> Unit) {
-    val tabs = listOf("CHART", "TRADE", "HISTORY", "ACCOUNT")
+    val tabs = listOf("CHART", "SIGNALS", "TRADE", "HISTORY", "ACCOUNT")
     Column(
         modifier = Modifier.fillMaxWidth()
             .background(Color(0xFF171A1D), RoundedCornerShape(12.dp))
@@ -889,6 +913,7 @@ private fun TradingWorkspaceNav(selected: String, onSelect: (String) -> Unit) {
                         Text(
                             when (tab) {
                                 "CHART" -> "⌁"
+                                "SIGNALS" -> "⌁"
                                 "TRADE" -> "⇄"
                                 "HISTORY" -> "◷"
                                 else -> "◉"
@@ -904,7 +929,8 @@ private fun TradingWorkspaceNav(selected: String, onSelect: (String) -> Unit) {
         Text(
             when (selected) {
                 "CHART" -> "MARKET CHART WORKSPACE"
-                "TRADE" -> "OPEN POSITIONS & PAPER ENGINE STATUS"
+                "SIGNALS" -> "AUTOMATED ANALYSIS & MANUAL SIGNAL ORDERS"
+                "TRADE" -> "OPEN POSITIONS & ACCOUNT STATUS"
                 "HISTORY" -> "CLOSED DEALS & PERFORMANCE JOURNAL"
                 else -> "ACCOUNT BALANCE, EQUITY & MARGIN"
             },
