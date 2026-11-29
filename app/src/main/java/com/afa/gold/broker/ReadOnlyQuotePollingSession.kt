@@ -1,5 +1,6 @@
 package com.afa.gold.broker
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 
 /** Minimal read-only quote source contract for polling and deterministic tests. */
@@ -24,7 +25,13 @@ class ReadOnlyQuotePollingSession(
     suspend fun collect(onState: (MarketDataState) -> Unit) {
         onState(MarketDataState.Disconnected)
         while (true) {
-            val result = bridge.quote()
+            val result = try {
+                bridge.quote()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                MarketDataState.Disconnected
+            }
             onState(pipeline.refresh(result, System.currentTimeMillis()))
             delay(intervalMillis)
         }
