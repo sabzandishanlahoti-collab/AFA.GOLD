@@ -4,13 +4,14 @@ on:
     branches: [ main ]
   workflow_dispatch:
 concurrency:
-  group: afa-gold-android-build
+  group: afa-gold-android-build-v2
   cancel-in-progress: true
 permissions:
   contents: read
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
