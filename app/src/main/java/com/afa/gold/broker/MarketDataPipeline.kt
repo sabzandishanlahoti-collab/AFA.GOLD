@@ -16,7 +16,8 @@ sealed interface MarketDataState {
         val bid: Double,
         val ask: Double,
         val spread: Double,
-        val ageMillis: Long
+        val ageMillis: Long,
+        val timestampMillis: Long = 0L
     ) : MarketDataState
 }
 
@@ -47,7 +48,8 @@ class MarketDataPipeline(
             bid = quote.bid,
             ask = quote.ask,
             spread = check.spread ?: return MarketDataState.Rejected(QuoteRejection.INVALID_PRICE),
-            ageMillis = age
+            ageMillis = age,
+            timestampMillis = quote.timestampMillis
         )
     }
 }

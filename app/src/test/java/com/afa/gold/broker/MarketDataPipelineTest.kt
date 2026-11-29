@@ -22,6 +22,7 @@ class MarketDataPipelineTest {
         assertEquals(2700.35, state.ask, 0.000001)
         assertEquals(0.25, state.spread, 0.000001)
         assertEquals(250L, state.ageMillis)
+        assertEquals(now - 250L, state.timestampMillis)
     }
 
     @Test

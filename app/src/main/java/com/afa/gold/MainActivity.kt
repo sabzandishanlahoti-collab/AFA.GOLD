@@ -168,7 +168,7 @@ fun AfaGoldScreen(
             symbol = live.symbol,
             bid = live.bid,
             ask = live.ask,
-            timestampMillis = analysisNowMillis - live.ageMillis.coerceAtLeast(0L)
+            timestampMillis = live.timestampMillis
         )
     }
     val analyzedSignal = remember(displayedTickSnapshot, displayedMarketState, signalEvaluation) {
