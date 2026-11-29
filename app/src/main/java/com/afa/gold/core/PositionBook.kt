@@ -43,7 +43,8 @@ data class PositionCommand(
     val stopLoss: BigDecimal? = null,
     val takeProfit: BigDecimal? = null,
     val timestampMillis: Long = 0,
-    val brokerTicket: String? = null
+    val brokerTicket: String? = null,
+    val realizedProfitLoss: BigDecimal = BigDecimal.ZERO
 )
 
 enum class PositionBookError {
