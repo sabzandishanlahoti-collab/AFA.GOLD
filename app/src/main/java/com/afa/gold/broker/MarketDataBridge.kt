@@ -62,10 +62,7 @@ class ReadOnlyHttpQuoteBridge(
             if (status !in 200..299) {
                 // Drain/close the error stream too; disconnect alone is not a reliable
                 // substitute for releasing a response body on every HttpURLConnection.
-                connection.errorStream?.use { stream ->
-                    val buffer = ByteArray(512)
-                    while (stream.read(buffer) >= 0) currentCoroutineContext().ensureActive()
-                }
+                connection.errorStream?.close()
                 return@withContext MarketDataState.Disconnected
             }
 
