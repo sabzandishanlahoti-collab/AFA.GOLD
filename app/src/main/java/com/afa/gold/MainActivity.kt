@@ -33,6 +33,8 @@ import com.afa.gold.broker.BrokerConnectionProfileStore
 import com.afa.gold.broker.TickCandleChartSnapshot
 import com.afa.gold.broker.TickCandleState
 import com.afa.gold.core.TradeHistory
+import com.afa.gold.core.TradeHistoryFilter
+import com.afa.gold.core.PositionSide
 import com.afa.gold.core.TradeHistoryStore
 import com.afa.gold.core.PositionBook
 import com.afa.gold.core.PortfolioProfitSummary
@@ -483,7 +485,14 @@ private fun OpenPositionsPanel(
 
 @Composable
 private fun TradeHistoryPanel(history: TradeHistory?, loadError: Throwable?) {
-    val summary = history?.summary()
+    var selectedSide by remember(history) { mutableStateOf("ALL") }
+    val sideFilter = when (selectedSide) {
+        "LONG" -> PositionSide.LONG
+        "SHORT" -> PositionSide.SHORT
+        else -> null
+    }
+    val filter = TradeHistoryFilter(side = sideFilter)
+    val summary = history?.summary(filter)
     val number = java.text.DecimalFormat("+#,##0.00;-#,##0.00;0.00")
     fun money(value: BigDecimal): String = number.format(value)
     val dateFormat = remember { SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US) }
@@ -498,6 +507,19 @@ private fun TradeHistoryPanel(history: TradeHistory?, loadError: Throwable?) {
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             SectionHeading("TRADE HISTORY", if (summary == null) "UNAVAILABLE" else "${summary.dealCount} DEALS")
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("ALL", "LONG", "SHORT").forEach { side ->
+                    val active = selectedSide == side
+                    TextButton(
+                        onClick = { selectedSide = side },
+                        colors = ButtonDefaults.textButtonColors(
+                            contentColor = if (active) Gold else Muted
+                        )
+                    ) {
+                        Text(side, fontSize = 10.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Normal)
+                    }
+                }
+            }
             HorizontalDivider(color = Copper.copy(alpha = 0.45f))
             when {
                 loadError != null -> {
@@ -525,7 +547,7 @@ private fun TradeHistoryPanel(history: TradeHistory?, loadError: Throwable?) {
                     StatusLine("AVERAGE NET / DEAL", money(averageNet), Muted)
                     StatusLine("PROFITABLE DEAL SHARE", profitableShare, Muted)
                     HorizontalDivider(color = Copper.copy(alpha = 0.3f))
-                    val deals = history!!.all().take(20)
+                    val deals = history!!.filter(filter).take(20)
                     if (deals.isEmpty()) {
                         Text("NO CLOSED DEALS RECORDED", color = Muted, fontSize = 10.sp)
                     } else {
