@@ -108,7 +108,7 @@ data class PositionBook(val positions: List<Position> = emptyList()) {
         if (positions.any { it.id == id }) return reject(PositionBookError.DUPLICATE_POSITION_ID)
 
         val active = openPositions
-        if (accountMode == AccountMode.UNKNOWN && active.isNotEmpty()) {
+        if (accountMode == AccountMode.UNKNOWN) {
             return reject(PositionBookError.HEDGING_NOT_VERIFIED)
         }
         if (accountMode == AccountMode.NETTING && active.isNotEmpty()) {
