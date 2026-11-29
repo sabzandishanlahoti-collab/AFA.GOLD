@@ -11,18 +11,23 @@ class PaperAccountSnapshotStore(private val file: File) {
     private val lock = Any()
     fun load(): PaperTradingSnapshot? = synchronized(lock) {
         if (!file.exists()) return@synchronized null
-        DataInputStream(BufferedInputStream(file.inputStream())).use { i ->
-            if (i.readInt()!=MAGIC) throw IOException("Unsupported paper account format")
-            val v=i.readInt(); if(v!=VERSION)throw IOException("Unsupported version: $v")
-            val balance=BigDecimal(i.readUTF()); val n=i.readInt()
-            if(n<0||n>MAX_POSITIONS)throw IOException("Invalid position count")
-            val positions=ArrayList<Position>(n); repeat(n){positions.add(readPosition(i))}
-            val dn=i.readInt(); if(dn<0||dn>MAX_DEALS)throw IOException("Invalid deal count")
-            var history=TradeHistory(); repeat(dn){try{history=history.append(readDeal(i))}catch(e:IllegalArgumentException){throw IOException("Invalid deal record",e)}}
-            if(i.read()!=-1)throw IOException("Trailing data")
-            try { require(balance>BigDecimal.ZERO); require(positions.map{it.id}.toSet().size==positions.size)
+        try {
+            DataInputStream(BufferedInputStream(file.inputStream())).use { i ->
+                if (i.readInt()!=MAGIC) throw IOException("Unsupported paper account format")
+                val v=i.readInt(); if(v!=VERSION)throw IOException("Unsupported version: $v")
+                val balance=BigDecimal(i.readUTF()); val n=i.readInt()
+                if(n<0||n>MAX_POSITIONS)throw IOException("Invalid position count")
+                val positions=ArrayList<Position>(n); repeat(n){positions.add(readPosition(i))}
+                val dn=i.readInt(); if(dn<0||dn>MAX_DEALS)throw IOException("Invalid deal count")
+                var history=TradeHistory(); repeat(dn){history=history.append(readDeal(i))}
+                if(i.read()!=-1)throw IOException("Trailing data")
+                require(balance>BigDecimal.ZERO); require(positions.map{it.id}.toSet().size==positions.size)
                 PaperTradingSnapshot(balance,PositionBook(positions),history)
-            }catch(e:IllegalArgumentException){throw IOException("Invalid snapshot",e)}
+            }
+        } catch (e: IOException) {
+            throw e
+        } catch (e: RuntimeException) {
+            throw IOException("Invalid paper account snapshot",e)
         }
     }
     fun save(snapshot:PaperTradingSnapshot)=synchronized(lock){

@@ -55,4 +55,13 @@ class PaperAccountSnapshotStoreTest {
   assertFalse(File(folder.root,"invalid.afa").exists())
  }
 
+ @Test fun invalidNumericSnapshotRejectedAsIOException(){
+  val f=File(folder.root,"numeric-corrupt")
+  DataOutputStream(f.outputStream()).use { o ->
+   o.writeInt(0x41464150);o.writeInt(1);o.writeUTF("not-a-number");o.writeInt(0);o.writeInt(0)
+  }
+  try { PaperAccountSnapshotStore(f).load(); fail("invalid numeric snapshot should fail") }
+  catch(_:IOException) { }
+ }
+
 }
