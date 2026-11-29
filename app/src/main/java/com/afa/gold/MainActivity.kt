@@ -163,8 +163,12 @@ fun AfaGoldScreen(
     val displayedTickSnapshot by snapshotSource.collectAsState(initial = tickCandleSnapshot)
     val brokerSnapshotFlow: Flow<BrokerReadOnlySnapshot?> = brokerReadOnlySnapshots ?: remember { flowOf(null) }
     val brokerSnapshot by brokerSnapshotFlow.collectAsState(initial = null)
-    val displayedMarketState = brokerSnapshot?.market ?: marketDataState
+    val rawMarketState = brokerSnapshot?.market ?: marketDataState
     var analysisNowMillis by remember { mutableStateOf(System.currentTimeMillis()) }
+    val marketDataPipeline = remember { com.afa.gold.broker.MarketDataPipeline() }
+    val displayedMarketState = remember(rawMarketState, analysisNowMillis) {
+        marketDataPipeline.refresh(rawMarketState, analysisNowMillis)
+    }
     LaunchedEffect(Unit) {
         while (true) {
             delay(500L)
@@ -172,7 +176,7 @@ fun AfaGoldScreen(
         }
     }
     val signalAnalyzer = remember { MarketSignalAnalyzer() }
-    val analysisQuote = (displayedMarketState as? MarketDataState.Live)?.let { live ->
+    val analysisQuote = (rawMarketState as? MarketDataState.Live)?.let { live ->
         Quote(
             symbol = live.symbol,
             bid = live.bid,
@@ -180,7 +184,7 @@ fun AfaGoldScreen(
             timestampMillis = live.timestampMillis
         )
     }
-    val initialSignalEvaluation = remember(displayedTickSnapshot, displayedMarketState, signalEvaluation) {
+    val initialSignalEvaluation = remember(displayedTickSnapshot, rawMarketState, signalEvaluation) {
         signalEvaluation ?: signalAnalyzer.evaluate(
             candles = displayedTickSnapshot?.candles.orEmpty(),
             quote = analysisQuote,

@@ -25,6 +25,26 @@ class MarketDataPipeline(
     private val guard: MarketDataGuard = MarketDataGuard(),
     private val expectedSymbol: String = "XAUUSD"
 ) {
+    /**
+     * Revalidates a previously accepted quote against the current clock.
+     * A frozen StateFlow value must not keep displaying LIVE after its quote expires.
+     */
+    fun refresh(state: MarketDataState, nowMillis: Long): MarketDataState {
+        if (state !is MarketDataState.Live) return state
+        val quote = Quote(
+            symbol = state.symbol,
+            bid = state.bid,
+            ask = state.ask,
+            timestampMillis = state.timestampMillis
+        )
+        val check = guard.validate(quote, expectedSymbol, nowMillis)
+        if (!check.accepted) return MarketDataState.Rejected(check.rejection)
+        return state.copy(
+            spread = check.spread ?: return MarketDataState.Rejected(QuoteRejection.INVALID_PRICE),
+            ageMillis = if (quote.timestampMillis > nowMillis) 0L else nowMillis - quote.timestampMillis
+        )
+    }
+
     fun evaluate(quote: Quote?, nowMillis: Long): MarketDataState {
         if (quote == null) return MarketDataState.Disconnected
 

@@ -26,6 +26,24 @@ class MarketDataPipelineTest {
     }
 
     @Test
+    fun refreshTurnsFrozenLiveQuoteIntoRejectedWhenItExpires() {
+        val live = pipeline.evaluate(Quote("XAUUSD", 2700.10, 2700.35, now - 250), now)
+        assertTrue(live is MarketDataState.Live)
+        val refreshed = pipeline.refresh(live, now + 5_001L)
+        assertEquals(MarketDataState.Rejected(QuoteRejection.STALE_QUOTE), refreshed)
+    }
+
+    @Test
+    fun refreshUpdatesDisplayAgeWithoutChangingSourceTimestamp() {
+        val live = pipeline.evaluate(Quote("XAUUSD", 2700.10, 2700.35, now - 250), now)
+        val refreshed = pipeline.refresh(live, now + 750L)
+        assertTrue(refreshed is MarketDataState.Live)
+        refreshed as MarketDataState.Live
+        assertEquals(1_000L, refreshed.ageMillis)
+        assertEquals(now - 250L, refreshed.timestampMillis)
+    }
+
+    @Test
     fun invalidSymbolNeverBecomesLive() {
         val state = pipeline.evaluate(Quote("EURUSD", 1.08, 1.081, now), now)
         assertEquals(
