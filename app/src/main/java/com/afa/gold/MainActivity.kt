@@ -262,7 +262,6 @@ fun AfaGoldScreen(
             nowMillis = analysisNowMillis
         )
     }
-    val context = LocalContext.current
     val historyStore = remember(context) {
         TradeHistoryStore(File(context.filesDir, "trade-history.afa"))
     }
