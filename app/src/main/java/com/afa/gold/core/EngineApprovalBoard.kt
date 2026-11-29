@@ -23,12 +23,13 @@ class EngineApprovalBoard(
     private val decisionCore: DecisionCore = DecisionCore()
 ) {
     private var activeCycleId: String? = null
+    private val usedCycleIds = mutableSetOf<String>()
     private val reports = mutableMapOf<EngineName, EngineReport>()
     private var sealedDecision: Decision? = null
 
     @Synchronized
     fun beginCycle(cycleId: String): Boolean {
-        if (cycleId.isBlank()) return false
+        if (cycleId.isBlank() || !usedCycleIds.add(cycleId)) return false
         activeCycleId = cycleId
         reports.clear()
         sealedDecision = null
