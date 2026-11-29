@@ -104,4 +104,33 @@ class EngineApprovalBoardTest {
         assertEquals(Decision.WAIT, board.snapshot("CYCLE-REJECT")!!.decision)
     }
 
+
+    @Test
+    fun sealedCycleIdCannotBeReusedToResetEngineApprovals() {
+        val board = EngineApprovalBoard()
+        assertTrue(board.beginCycle("ONE-TIME-CYCLE"))
+        EngineName.entries.forEach { engine ->
+            assertEquals(
+                EngineSubmissionStatus.ACCEPTED,
+                board.submit("ONE-TIME-CYCLE", report(engine, EngineApproval.APPROVE))
+            )
+        }
+
+        assertFalse(board.beginCycle("ONE-TIME-CYCLE"))
+        val snapshot = board.snapshot("ONE-TIME-CYCLE")
+        assertNotNull(snapshot)
+        assertTrue(snapshot!!.missingEngines.isEmpty())
+        assertEquals(Decision.APPROVED_FOR_RISK_CHECK, snapshot.decision)
+    }
+
+    @Test
+    fun previouslyUsedCycleIdCannotBeReplayedAfterStartingAnotherCycle() {
+        val board = EngineApprovalBoard()
+        assertTrue(board.beginCycle("CYCLE-A"))
+        assertTrue(board.beginCycle("CYCLE-B"))
+
+        assertFalse(board.beginCycle("CYCLE-A"))
+        assertNull(board.snapshot("CYCLE-A"))
+        assertNotNull(board.snapshot("CYCLE-B"))
+    }
 }
