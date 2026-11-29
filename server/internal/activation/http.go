@@ -15,7 +15,10 @@ import (
 	"time"
 )
 
-const maxActivationRequestBytes = 4096
+const (
+	maxActivationRequestBytes = 4096
+	maxRateLimitEntries = 10000
+)
 
 type activationHTTP struct {
 	db *sql.DB
@@ -51,7 +54,21 @@ func (h *activationHTTP) allow(w http.ResponseWriter,r *http.Request) bool {
 	ip:=clientIP(r.RemoteAddr); now:=h.now()
 	h.mu.Lock(); defer h.mu.Unlock()
 	window,ok:=h.limits[ip]
-	if !ok || now.Sub(window.start)>=time.Minute { h.limits[ip]=rateWindow{start:now,count:1}; return true }
+	if !ok {
+		if len(h.limits) >= maxRateLimitEntries {
+			for key, value := range h.limits {
+				if now.Sub(value.start) >= time.Minute { delete(h.limits, key) }
+			}
+			if len(h.limits) >= maxRateLimitEntries {
+				w.Header().Set("Retry-After","60")
+				writeJSON(w,http.StatusTooManyRequests,map[string]string{"error":"request unavailable"})
+				return false
+			}
+		}
+		h.limits[ip]=rateWindow{start:now,count:1}
+		return true
+	}
+	if now.Sub(window.start)>=time.Minute { h.limits[ip]=rateWindow{start:now,count:1}; return true }
 	if window.count>=12 { w.Header().Set("Retry-After","60"); writeJSON(w,http.StatusTooManyRequests,map[string]string{"error":"request unavailable"}); return false }
 	window.count++; h.limits[ip]=window; return true
 }
@@ -85,7 +102,7 @@ func (h *activationHTTP) createChallenge(w http.ResponseWriter,r *http.Request) 
 	var req challengeRequest; if !decodeRequest(w,r,&req){return}
 	_,canonical,err:=ParseDevicePublicKey(req.PublicKey)
 	if err!=nil { writeJSON(w,http.StatusBadRequest,map[string]string{"error":"request unavailable"}); return }
-	if h.db==nil { writeJSON(w,http.StatusServiceUnavailable,map[string]string{"error":"service unavailable"}); return }
+	if h.db==nil || len(h.pepper)<32 { writeJSON(w,http.StatusServiceUnavailable,map[string]string{"error":"service unavailable"}); return }
 	thumb:=DeviceThumbprint(canonical)
 	digest,codeErr:=CodeDigest(strings.TrimSpace(req.ActivationCode),h.pepper)
 	var challenge DeviceChallenge
@@ -100,14 +117,18 @@ func (h *activationHTTP) claim(w http.ResponseWriter,r *http.Request) {
 	thumb,canonical,nonce,err:=VerifyClaimProof(req.PublicKey,req.ChallengeID,req.Nonce,req.Signature)
 	if err!=nil { writeJSON(w,http.StatusBadRequest,map[string]string{"error":"claim unavailable"}); return }
 	digest,err:=CodeDigest(strings.TrimSpace(req.ActivationCode),h.pepper)
-	if err!=nil || h.db==nil { writeJSON(w,http.StatusBadRequest,map[string]string{"error":"claim unavailable"}); return }
+	if err!=nil { writeJSON(w,http.StatusBadRequest,map[string]string{"error":"claim unavailable"}); return }
+	if h.db==nil || len(h.pepper)<32 { writeJSON(w,http.StatusServiceUnavailable,map[string]string{"error":"service unavailable"}); return }
 	refresh,refreshHash,err:=NewOpaqueToken()
 	if err!=nil { writeJSON(w,http.StatusServiceUnavailable,map[string]string{"error":"service unavailable"}); return }
 	expires:=h.now().UTC().Add(30*24*time.Hour)
 	_,err=ClaimDevice(r.Context(),h.db,digest,req.ChallengeID,nonce,thumb,canonical,refreshHash[:],expires,clientIP(r.RemoteAddr))
 	if err!=nil {
 		if errors.Is(err,ErrDeviceAlreadyBound){writeJSON(w,http.StatusConflict,map[string]string{"error":"claim unavailable"});return}
-		writeJSON(w,http.StatusBadRequest,map[string]string{"error":"claim unavailable"});return
+		if errors.Is(err,ErrSubscriptionInactive) || errors.Is(err,ErrChallengeInvalid) {
+			writeJSON(w,http.StatusBadRequest,map[string]string{"error":"claim unavailable"});return
+		}
+		writeJSON(w,http.StatusServiceUnavailable,map[string]string{"error":"service unavailable"});return
 	}
 	writeJSON(w,http.StatusOK,claimResponse{RefreshToken:refresh,RefreshExpiresAt:expires,SubscriptionStatus:"active"})
 }
