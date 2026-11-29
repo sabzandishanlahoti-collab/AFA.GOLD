@@ -233,6 +233,11 @@ fun AfaGoldScreen(
         mutableStateOf(paperTradingEngine?.snapshot() ?: runCatching { paperAccountSnapshotStore.load() }.getOrNull())
     }
     var paperActionStatus by remember { mutableStateOf<String?>(null) }
+    var autoPaperEnabled by remember { mutableStateOf(false) }
+    var autoPaperVolumeText by remember(paperTradingEngine?.instrumentSpec) {
+        mutableStateOf(paperTradingEngine?.instrumentSpec?.volumeMinimum?.stripTrailingZeros()?.toPlainString() ?: "")
+    }
+    val paperSignalExecutor = remember { com.afa.gold.core.PaperSignalExecutor() }
     val paperQuote = (displayedMarketState as? MarketDataState.Live)
         ?.takeIf {
             val currentAge = analysisNowMillis - it.timestampMillis
@@ -245,6 +250,37 @@ fun AfaGoldScreen(
         }
     val activePositionBook = paperSnapshot?.book ?: positionBook
     val marketSymbol = (displayedMarketState as? MarketDataState.Live)?.symbol
+    LaunchedEffect(autoPaperEnabled, analyzedSignal, paperTradingEngine, paperQuote, marketSymbol, autoPaperVolumeText) {
+        if (autoPaperEnabled) {
+            val activeEngine = paperTradingEngine
+            val activeQuote = paperQuote
+            val activeSymbol = marketSymbol
+            val activeVolume = runCatching { BigDecimal(autoPaperVolumeText.trim()) }.getOrNull()
+            if (activeEngine != null && activeQuote != null && !activeSymbol.isNullOrBlank() &&
+                activeVolume != null && activeEngine.instrumentSpec?.symbol.equals(activeSymbol, ignoreCase = true)
+            ) {
+                val sourceQuote = (displayedMarketState as? MarketDataState.Live)
+                if (sourceQuote != null) {
+                    val execution = paperSignalExecutor.execute(
+                        evaluation = analyzedSignal,
+                        engine = activeEngine,
+                        volume = activeVolume,
+                        quote = activeQuote,
+                        quoteTimestampMillis = sourceQuote.timestampMillis,
+                        nowMillis = analysisNowMillis
+                    )
+                    if (execution.accepted) {
+                        paperSnapshot = execution.snapshot
+                        val historySaved = runCatching { historyStore.replace(execution.snapshot.history) }.isSuccess
+                        val accountSaved = persistPaperAccount(execution.snapshot)
+                        paperActionStatus = if (historySaved && accountSaved) {
+                            "AUTO PAPER ENTRY • ${execution.positionId}"
+                        } else "AUTO ENTRY ACCEPTED • ACCOUNT SAVE FAILED"
+                    }
+                }
+            }
+        }
+    }
     LaunchedEffect(paperTradingEngine, paperQuote, marketSymbol) {
         val activeEngine = paperTradingEngine
         val activeQuote = paperQuote
@@ -356,6 +392,13 @@ fun AfaGoldScreen(
                     }
                     "SIGNALS" -> {
                         SignalCenterPanel(analyzedSignal)
+                        AutoPaperExecutionPanel(
+                            enabled = autoPaperEnabled,
+                            onEnabledChange = { autoPaperEnabled = it },
+                            volumeText = autoPaperVolumeText,
+                            onVolumeChange = { autoPaperVolumeText = it },
+                            engine = paperTradingEngine
+                        )
                         PaperOrderTicket(
                             engine = paperTradingEngine,
                             quote = paperQuote,
@@ -642,6 +685,57 @@ private fun AccountPanel(
                 )
             }
             StatusLine("ORDER PERMISSION", "NOT AVAILABLE", Color(0xFFE07A63))
+        }
+    }
+}
+
+
+@Composable
+private fun AutoPaperExecutionPanel(
+    enabled: Boolean,
+    onEnabledChange: (Boolean) -> Unit,
+    volumeText: String,
+    onVolumeChange: (String) -> Unit,
+    engine: PaperTradingEngine?
+) {
+    val spec = engine?.instrumentSpec
+    val volume = runCatching { BigDecimal(volumeText.trim()) }.getOrNull()
+    val valid = spec != null && volume != null && spec.acceptsVolume(volume)
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(containerColor = Panel)
+    ) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("AUTO PAPER EXECUTION", color = Gold, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Text("Only unanimous approved signals • simulation only", color = Muted, fontSize = 9.sp)
+                }
+                Switch(checked = enabled, onCheckedChange = onEnabledChange, enabled = valid)
+            }
+            OutlinedTextField(
+                value = volumeText,
+                onValueChange = onVolumeChange,
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("AUTO ORDER VOLUME / LOTS") },
+                singleLine = true
+            )
+            Text(
+                when {
+                    engine == null -> "ENGINE NOT CONFIGURED"
+                    spec == null -> "VERIFIED INSTRUMENT SPEC REQUIRED"
+                    !valid -> "VOLUME MUST MATCH BROKER MIN / MAX / STEP"
+                    enabled -> "ARMED • fresh quote and current signal required"
+                    else -> "DISARMED • no automatic entries"
+                },
+                color = if (enabled) Gold else Muted,
+                fontSize = 9.sp
+            )
         }
     }
 }
