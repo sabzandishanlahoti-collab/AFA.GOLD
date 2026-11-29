@@ -1,6 +1,7 @@
 package com.afa.gold.core
 
 import java.io.File
+import java.io.DataOutputStream
 import java.io.IOException
 import java.math.BigDecimal
 import org.junit.Assert.*
@@ -59,6 +60,17 @@ class TradeHistoryStoreTest {
         val file = File(folder.root, "corrupt.afa")
         file.writeBytes(byteArrayOf(1, 2, 3, 4))
         TradeHistoryStore(file).load()
+    }
+
+    @Test fun invalidEnumJournalIsNormalizedToIOException() {
+        val file = File(folder.root, "bad-enum.afa")
+        DataOutputStream(file.outputStream()).use { out ->
+            out.writeInt(0x41464148); out.writeInt(1); out.writeInt(1)
+            out.writeUTF("D1"); out.writeBoolean(false); out.writeUTF("P1"); out.writeUTF("XAUUSD")
+            out.writeUTF("NOT_A_SIDE")
+        }
+        try { TradeHistoryStore(file).load(); fail("bad enum should be rejected") }
+        catch (_: IOException) { }
     }
 
     @Test fun replacePersistsAnEmptyHistory() {

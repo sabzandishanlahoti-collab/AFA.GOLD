@@ -17,23 +17,29 @@ class TradeHistoryStore(private val file: File) {
 
     fun load(): TradeHistory = synchronized(lock) {
         if (!file.exists()) return@synchronized TradeHistory()
-        DataInputStream(BufferedInputStream(file.inputStream())).use { input ->
-            val magic = input.readInt()
-            if (magic != MAGIC) throw IOException("Unsupported trade history format")
-            val version = input.readInt()
-            if (version != VERSION) throw IOException("Unsupported trade history version: $version")
-            val count = input.readInt()
-            if (count < 0 || count > MAX_DEALS) throw IOException("Invalid trade history record count")
-            var history = TradeHistory()
-            repeat(count) {
-                history = try {
-                    history.append(readDeal(input))
-                } catch (error: IllegalArgumentException) {
-                    throw IOException("Invalid or duplicate trade history record", error)
+        try {
+            DataInputStream(BufferedInputStream(file.inputStream())).use { input ->
+                val magic = input.readInt()
+                if (magic != MAGIC) throw IOException("Unsupported trade history format")
+                val version = input.readInt()
+                if (version != VERSION) throw IOException("Unsupported trade history version: $version")
+                val count = input.readInt()
+                if (count < 0 || count > MAX_DEALS) throw IOException("Invalid trade history record count")
+                var history = TradeHistory()
+                repeat(count) {
+                    history = try {
+                        history.append(readDeal(input))
+                    } catch (error: IllegalArgumentException) {
+                        throw IOException("Invalid or duplicate trade history record", error)
+                    }
                 }
+                if (input.read() != -1) throw IOException("Unexpected trailing trade history data")
+                history
             }
-            if (input.read() != -1) throw IOException("Unexpected trailing trade history data")
-            history
+        } catch (error: IOException) {
+            throw error
+        } catch (error: RuntimeException) {
+            throw IOException("Invalid trade history journal", error)
         }
     }
 
