@@ -218,11 +218,10 @@ fun AfaGoldScreen(
     val bridgeConfigStore = remember(context) { com.afa.gold.broker.ReadOnlyBridgeConfigStore(context) }
     var bridgeMarketState by remember { mutableStateOf<MarketDataState?>(null) }
     var bridgeConfigRevision by remember { mutableStateOf(0) }
-    var bridgeRunning by remember { mutableStateOf(false) }
     val bridgeConfig = remember(bridgeConfigStore, bridgeConfigRevision) { runCatching { bridgeConfigStore.load() }.getOrNull() }
-    LaunchedEffect(bridgeConfig, bridgeRunning) {
+    LaunchedEffect(bridgeConfig) {
         bridgeMarketState = MarketDataState.Disconnected
-        if (bridgeConfig != null && bridgeRunning) {
+        if (bridgeConfig != null) {
             val source = com.afa.gold.broker.ReadOnlyHttpQuoteBridge(bridgeConfig.endpoint, bridgeConfig.token, bridgeConfig.symbol)
             com.afa.gold.broker.ReadOnlyQuotePollingSession(source, 500L).collect { state -> bridgeMarketState = state }
         }
@@ -306,6 +305,11 @@ fun AfaGoldScreen(
     var autoPaperVolumeText by remember(paperTradingEngine?.instrumentSpec) {
         mutableStateOf(paperTradingEngine?.instrumentSpec?.volumeMinimum?.stripTrailingZeros()?.toPlainString() ?: "")
     }
+    val autoPaperVolume = runCatching { BigDecimal(autoPaperVolumeText.trim()) }.getOrNull()
+    val canStartAutoPaper = paperTradingEngine?.instrumentSpec?.let { spec ->
+        paperQuote != null && autoPaperVolume != null && spec.acceptsVolume(autoPaperVolume) &&
+            spec.symbol.equals(marketSymbol, ignoreCase = true)
+    } == true
     val paperSignalExecutor = remember { com.afa.gold.core.PaperSignalExecutor() }
     val paperQuote = (displayedMarketState as? MarketDataState.Live)
         ?.takeIf {
@@ -451,8 +455,8 @@ fun AfaGoldScreen(
                 }
             }
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { bridgeRunning = true }, enabled = bridgeConfig != null && !bridgeRunning, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF16865B), contentColor = Color.White)) { Text("START", fontWeight = FontWeight.Bold) }
-                Button(onClick = { bridgeRunning = false }, enabled = bridgeRunning, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB84A42), contentColor = Color.White)) { Text("STOP", fontWeight = FontWeight.Bold) }
+                Button(onClick = { autoPaperEnabled = true }, enabled = canStartAutoPaper && !autoPaperEnabled, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF16865B), contentColor = Color.White)) { Text("START", fontWeight = FontWeight.Bold) }
+                Button(onClick = { autoPaperEnabled = false }, enabled = autoPaperEnabled, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB84A42), contentColor = Color.White)) { Text("STOP", fontWeight = FontWeight.Bold) }
                 OutlinedButton(onClick = { selectedWorkspace = "TRADE" }, modifier = Modifier.weight(1f)) { Text("TRADE", fontSize = 10.sp) }
                 OutlinedButton(onClick = { selectedWorkspace = "HISTORY" }, modifier = Modifier.weight(1f)) { Text("HISTORY", fontSize = 10.sp) }
             }
@@ -1296,7 +1300,7 @@ private fun TradingWorkspaceNav(selected: String, onSelect: (String) -> Unit) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             tabs.forEach { tab ->
-                val active = selected == tab
+                val active = selected == if (tab == "SETTINGS") "ACCOUNT" else tab
                 TextButton(
                     onClick = { onSelect(if (tab == "SETTINGS") "ACCOUNT" else tab) },
                     colors = ButtonDefaults.textButtonColors(
