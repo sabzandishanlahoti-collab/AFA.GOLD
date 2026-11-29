@@ -19,9 +19,9 @@ class PaperAccountSnapshotStore(private val file: File) {
                 if(n<0||n>MAX_POSITIONS)throw IOException("Invalid position count")
                 val positions=ArrayList<Position>(n); repeat(n){positions.add(readPosition(i))}
                 val dn=i.readInt(); if(dn<0||dn>MAX_DEALS)throw IOException("Invalid deal count")
-                var history=TradeHistory(); repeat(dn){history=history.append(readDeal(i))}
+                var history=TradeHistory(); val dealIds=HashSet<String>(); repeat(dn){ val deal=readDeal(i); if(!dealIds.add(deal.dealId)) throw IOException("Duplicate deal ID"); history=history.append(deal) }
                 if(i.read()!=-1)throw IOException("Trailing data")
-                require(balance>BigDecimal.ZERO); require(positions.map{it.id}.toSet().size==positions.size)
+                require(balance>BigDecimal.ZERO); require(positions.map{it.id}.toSet().size==positions.size); require(history.all().map{it.dealId}.toSet().size==history.all().size)
                 PaperTradingSnapshot(balance,PositionBook(positions),history)
             }
         } catch (e: IOException) {
