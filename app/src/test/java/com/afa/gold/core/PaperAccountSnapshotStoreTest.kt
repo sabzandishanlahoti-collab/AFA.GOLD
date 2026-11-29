@@ -90,3 +90,15 @@ class PaperAccountSnapshotStoreTest {
  }
 
 }
+
+ @Test fun corruptDealEnumRejectedAsIOException(){
+  val f=File(folder.root,"corrupt-deal-enum")
+  DataOutputStream(f.outputStream()).use { o ->
+   o.writeInt(0x41464150);o.writeInt(1);o.writeUTF("100");o.writeInt(0);o.writeInt(1)
+   o.writeUTF("deal-1");o.writeBoolean(false);o.writeUTF("position-1");o.writeUTF("XAUUSD")
+   o.writeUTF("LONG");o.writeUTF("NOT_A_VALID_ENTRY");o.writeUTF("1");o.writeUTF("10")
+   o.writeUTF("0");o.writeUTF("0");o.writeUTF("0");o.writeLong(1L);o.writeUTF("CLIENT")
+  }
+  try { PaperAccountSnapshotStore(f).load(); fail("invalid deal enum should fail safely") }
+  catch(_:IOException) { }
+ }
