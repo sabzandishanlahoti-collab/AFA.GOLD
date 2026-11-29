@@ -32,6 +32,7 @@ import com.afa.gold.broker.BrokerConnectionProfile
 import com.afa.gold.broker.BrokerConnectionProfileStore
 import com.afa.gold.broker.TickCandleChartSnapshot
 import com.afa.gold.broker.TickCandleState
+import com.afa.gold.broker.Quote
 import com.afa.gold.core.TradeHistory
 import com.afa.gold.core.TradeHistoryFilter
 import com.afa.gold.core.PositionSide
@@ -44,6 +45,7 @@ import com.afa.gold.core.SignalEvaluation
 import com.afa.gold.core.EngineName
 import com.afa.gold.core.EngineApproval
 import com.afa.gold.core.EngineReport
+import com.afa.gold.core.MarketSignalAnalyzer
 import java.io.File
 import java.math.BigDecimal
 import java.text.SimpleDateFormat
@@ -160,6 +162,22 @@ fun AfaGoldScreen(
     val brokerSnapshotFlow: Flow<BrokerReadOnlySnapshot?> = brokerReadOnlySnapshots ?: remember { flowOf(null) }
     val brokerSnapshot by brokerSnapshotFlow.collectAsState(initial = null)
     val displayedMarketState = brokerSnapshot?.market ?: marketDataState
+    val analysisNowMillis = System.currentTimeMillis()
+    val analysisQuote = (displayedMarketState as? MarketDataState.Live)?.let { live ->
+        Quote(
+            symbol = live.symbol,
+            bid = live.bid,
+            ask = live.ask,
+            timestampMillis = analysisNowMillis - live.ageMillis.coerceAtLeast(0L)
+        )
+    }
+    val analyzedSignal = remember(displayedTickSnapshot, displayedMarketState, signalEvaluation) {
+        signalEvaluation ?: MarketSignalAnalyzer().evaluate(
+            candles = displayedTickSnapshot?.candles.orEmpty(),
+            quote = analysisQuote,
+            nowMillis = analysisNowMillis
+        )
+    }
     val context = LocalContext.current
     val historyLoad = remember(context) {
         runCatching { TradeHistoryStore(File(context.filesDir, "trade-history.afa")).load() }
@@ -248,7 +266,7 @@ fun AfaGoldScreen(
                         )
                     }
                     "SIGNALS" -> {
-                        SignalCenterPanel(signalEvaluation)
+                        SignalCenterPanel(analyzedSignal)
                         PaperOrderTicket(
                             engine = paperTradingEngine,
                             quote = paperQuote,
