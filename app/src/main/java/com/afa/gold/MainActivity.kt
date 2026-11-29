@@ -14,6 +14,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -26,6 +28,8 @@ import com.afa.gold.broker.MarketDataState
 import com.afa.gold.broker.BrokerReadOnlySnapshot
 import com.afa.gold.broker.AccountDataState
 import com.afa.gold.broker.BrokerPositionDataState
+import com.afa.gold.broker.BrokerConnectionProfile
+import com.afa.gold.broker.BrokerConnectionProfileStore
 import com.afa.gold.broker.TickCandleChartSnapshot
 import com.afa.gold.broker.TickCandleState
 import com.afa.gold.core.TradeHistory
@@ -51,6 +55,79 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent { AfaGoldScreen() }
+    }
+}
+
+@Composable
+private fun BrokerConnectionSettings() {
+    val context = LocalContext.current
+    val store = remember(context) { BrokerConnectionProfileStore(context) }
+    var pastedCode by remember { mutableStateOf("") }
+    var saved by remember { mutableStateOf(runCatching { store.load() }.getOrNull() != null) }
+    var status by remember {
+        mutableStateOf(
+            if (saved) "PROFILE SAVED • BRIDGE CONNECTIVITY PENDING"
+            else "PASTE ONE AFA MT5 CONNECTION CODE"
+        )
+    }
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(containerColor = Panel)
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            SectionHeading("BROKER CONNECTION", "ALPARI • MT5")
+            Text("ONE-PASTE SETUP • No manual server, port, or symbol entry", color = Muted, fontSize = 10.sp)
+            OutlinedTextField(
+                value = pastedCode,
+                onValueChange = { pastedCode = it },
+                modifier = Modifier.fillMaxWidth(),
+                placeholder = { Text("Paste AFA-MT5 connection code here") },
+                minLines = 2,
+                maxLines = 3,
+                shape = RoundedCornerShape(10.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = Gold,
+                    unfocusedBorderColor = Copper,
+                    focusedTextColor = Color.White,
+                    unfocusedTextColor = Color.White,
+                    cursorColor = Gold
+                )
+            )
+            Button(
+                onClick = {
+                    runCatching {
+                        val profile = BrokerConnectionProfile.parse(pastedCode)
+                        store.save(profile)
+                        profile
+                    }.onSuccess {
+                        saved = true
+                        pastedCode = ""
+                        status = "PROFILE SAVED • ${it.symbol} • BRIDGE CONNECTIVITY PENDING"
+                    }.onFailure {
+                        status = it.message ?: "INVALID CONNECTION CODE"
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Background)
+            ) { Text("VALIDATE & SAVE CONNECTION") }
+            if (saved) {
+                OutlinedButton(
+                    onClick = {
+                        store.clear()
+                        saved = false
+                        status = "CONNECTION PROFILE CLEARED"
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("CLEAR SAVED PROFILE") }
+            }
+            Text(status, color = if (saved) Gold else Muted, fontSize = 9.sp)
+            Text(
+                "This code is for the AFA bridge only. Never paste your Alpari trading password here.",
+                color = Muted,
+                fontSize = 9.sp
+            )
+        }
     }
 }
 
@@ -102,6 +179,7 @@ fun AfaGoldScreen(
                 )
             }
 
+            BrokerConnectionSettings()
             StatusPanel(displayedMarketState, brokerSnapshot)
             ChartPanel(displayedMarketState, displayedTickSnapshot)
 
