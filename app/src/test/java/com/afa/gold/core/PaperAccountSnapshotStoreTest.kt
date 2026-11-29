@@ -1,0 +1,23 @@
+package com.afa.gold.core
+import java.io.File
+import java.io.IOException
+import java.math.BigDecimal
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+class PaperAccountSnapshotStoreTest {
+ @get:Rule val folder=TemporaryFolder()
+ @Test fun roundTripWholeSnapshot(){
+  val p=Position("p1",PositionSide.LONG,BigDecimal("0.5"),BigDecimal("0.5"),BigDecimal("2000.10"),BigDecimal("2.50"),
+   BigDecimal("1990"),BigDecimal("2020"),BigDecimal("3.25"),PositionStatus.OPEN,123L,"ticket-7",BigDecimal("1.10"),"XAUUSD")
+  val d=TradeDeal("deal-1","order-1","p1","XAUUSD",PositionSide.LONG,DealEntry.IN,BigDecimal("0.5"),BigDecimal("2000.10"),
+   BigDecimal.ZERO,BigDecimal("1.25"),BigDecimal.ZERO,BigDecimal("1.25"),123L)
+  val snapshot=PaperTradingSnapshot(BigDecimal("10001.10"),PositionBook(listOf(p)),TradeHistory(listOf(d)))
+  val file=File(folder.root,"account.afa");PaperAccountSnapshotStore(file).save(snapshot)
+  val restored=PaperAccountSnapshotStore(file).load()!!
+  assertEquals(0,snapshot.balance.compareTo(restored.balance));assertEquals(p,restored.book.positions.single());assertEquals(d,restored.history.all().single())
+ }
+ @Test fun missingReturnsNull(){assertNull(PaperAccountSnapshotStore(File(folder.root,"absent")).load())}
+ @Test(expected=IOException::class) fun corruptRejected(){val f=File(folder.root,"bad");f.writeBytes(byteArrayOf(1,2,3));PaperAccountSnapshotStore(f).load()}
+}
