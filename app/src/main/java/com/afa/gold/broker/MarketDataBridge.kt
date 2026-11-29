@@ -21,6 +21,7 @@ class ReadOnlyHttpQuoteBridge(
     private val guard: MarketDataGuard = MarketDataGuard()
 ) : QuotePollingSource {
     private val validatedBaseUrl: URL
+    private companion object { const val MAX_RESPONSE_CHARS = 8_192 }
 
     init {
         val parsed = runCatching { URL(baseUrl) }.getOrNull()
@@ -50,7 +51,19 @@ class ReadOnlyHttpQuoteBridge(
                 setRequestProperty("Cache-Control", "no-store")
             }
             if (connection.responseCode !in 200..299) return@withContext MarketDataState.Disconnected
-            val body = connection.inputStream.bufferedReader().use { it.readText() }
+            val body = connection.inputStream.bufferedReader().use { reader ->
+                val bounded = StringBuilder()
+                val buffer = CharArray(1024)
+                var total = 0
+                while (true) {
+                    val count = reader.read(buffer)
+                    if (count < 0) break
+                    total += count
+                    if (total > MAX_RESPONSE_CHARS) throw IllegalArgumentException("Bridge response too large.")
+                    bounded.append(buffer, 0, count)
+                }
+                bounded.toString()
+            }
             val json = JSONObject(body)
             if (!json.optBoolean("connected", false)) return@withContext MarketDataState.Disconnected
             val symbol = json.optString("symbol", "")
