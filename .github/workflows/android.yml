@@ -18,12 +18,18 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.22'
       - uses: android-actions/setup-android@v3
         with:
           packages: platform-tools
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+      - name: Run server security primitive tests
+        working-directory: server
+        run: go test ./...
       - name: Run debug unit tests
         run: gradle testDebugUnitTest
       - name: Upload unit test reports
