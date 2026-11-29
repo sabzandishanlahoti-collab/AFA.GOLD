@@ -5,6 +5,8 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import java.net.URLEncoder
+import java.nio.charset.StandardCharsets
 
 /**
  * Configurable HTTPS-only read-only quote adapter for a companion MT5 bridge.
@@ -17,8 +19,14 @@ class ReadOnlyHttpQuoteBridge(
     private val readTimeoutMillis: Int = 3_000,
     private val guard: MarketDataGuard = MarketDataGuard()
 ) {
+    private val validatedBaseUrl: URL
+
     init {
-        require(baseUrl.startsWith("https://", ignoreCase = true)) { "Bridge must use HTTPS." }
+        val parsed = runCatching { URL(baseUrl) }.getOrNull()
+        require(parsed != null && parsed.protocol.equals("https", ignoreCase = true) &&
+            parsed.host.isNotBlank() && parsed.userInfo == null && parsed.query == null &&
+            parsed.ref == null) { "Bridge URL must be a valid HTTPS URL without credentials, query or fragment." }
+        validatedBaseUrl = parsed
         require(connectTimeoutMillis > 0 && readTimeoutMillis > 0)
         require(expectedSymbol.isNotBlank())
     }
@@ -26,9 +34,11 @@ class ReadOnlyHttpQuoteBridge(
     suspend fun quote(): MarketDataState = withContext(Dispatchers.IO) {
         var connection: HttpURLConnection? = null
         try {
-            val url = URL(baseUrl.trimEnd('/') + "/v1/quote?symbol=" + expectedSymbol)
+            val encodedSymbol = URLEncoder.encode(expectedSymbol, StandardCharsets.UTF_8.name())
+            val url = URL(validatedBaseUrl.toExternalForm().trimEnd('/') + "/v1/quote?symbol=" + encodedSymbol)
             connection = (url.openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
+                instanceFollowRedirects = false
                 connectTimeout = connectTimeoutMillis
                 readTimeout = readTimeoutMillis
                 setRequestProperty("Accept", "application/json")
@@ -41,10 +51,14 @@ class ReadOnlyHttpQuoteBridge(
             val bid = json.optDouble("bid", Double.NaN)
             val ask = json.optDouble("ask", Double.NaN)
             val timestamp = json.optLong("timestampMillis", 0L)
-            val check = guard.validate(Quote(symbol, bid, ask, timestamp), expectedSymbol, System.currentTimeMillis())
+            val now = System.currentTimeMillis()
+            val check = guard.validate(Quote(symbol, bid, ask, timestamp), expectedSymbol, now)
             if (!check.accepted) return@withContext MarketDataState.Rejected(check.rejection)
-            MarketDataState.Live(symbol, bid, ask, check.spread ?: return@withContext MarketDataState.Rejected(QuoteRejection.INVALID_PRICE),
-                if (timestamp > System.currentTimeMillis()) 0L else System.currentTimeMillis() - timestamp, timestamp)
+            MarketDataState.Live(
+                symbol, bid, ask,
+                check.spread ?: return@withContext MarketDataState.Rejected(QuoteRejection.INVALID_PRICE),
+                if (timestamp > now) 0L else now - timestamp, timestamp
+            )
         } catch (_: Exception) {
             MarketDataState.Disconnected
         } finally {

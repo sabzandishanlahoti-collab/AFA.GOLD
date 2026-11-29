@@ -1,6 +1,5 @@
 package com.afa.gold.broker
 
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -11,7 +10,18 @@ class ReadOnlyHttpQuoteBridgeTest {
     }
 
     @Test fun acceptsHttpsConfiguration() {
-        val bridge = ReadOnlyHttpQuoteBridge("https://localhost:8443")
-        assertTrue(bridge is ReadOnlyHttpQuoteBridge)
+        assertTrue(ReadOnlyHttpQuoteBridge("https://localhost:8443") is ReadOnlyHttpQuoteBridge)
+    }
+
+    @Test fun rejectsMalformedOrCredentialedBridgeUrls() {
+        listOf("https:///missing-host", "https://user:pass@localhost", "https://localhost?q=x",
+            "https://localhost#frag", "ftp://localhost").forEach { candidate ->
+            assertTrue(candidate, runCatching { ReadOnlyHttpQuoteBridge(candidate) }.isFailure)
+        }
+    }
+
+    @Test fun rejectsInvalidTimeoutsAndBlankSymbols() {
+        assertTrue(runCatching { ReadOnlyHttpQuoteBridge("https://localhost", connectTimeoutMillis = 0) }.isFailure)
+        assertTrue(runCatching { ReadOnlyHttpQuoteBridge("https://localhost", expectedSymbol = " ") }.isFailure)
     }
 }
