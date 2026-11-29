@@ -14,17 +14,21 @@ Independent Android XAUUSD terminal foundation with a dark gold/copper dashboard
 - Candle history pipeline publishes only structurally valid, chronological broker candles
 - CandleHistoryPort defines explicit XAUUSD history requests, supported timeframes, and a hard 5,000-candle request cap
 - CandleHistoryService validates requests, preserves disconnected states, rejects invalid broker responses, and propagates coroutine cancellation
-- Broker history remains disconnected until a verified official adapter is implemented; no synthetic candles are generated
+- TickDataPort defines a streaming contract for original broker tick events and explicit BID/ASK/LAST price basis
+- TickCandleBuilder aggregates exactly N received broker tick events into each tick candle; repeated-price events count, and no timer-based or synthetic ticks are created
+- Tick candle aggregation validates symbol, timestamp order, price, volume, and consistent price basis; configurable size is limited to 1..100,000 ticks
+- Tick candles remain disconnected from the dashboard until a verified official broker tick adapter is implemented
 - Unit tests run before the debug APK is packaged in CI
 
 ## Current limitations
 - The dashboard is a foundation UI. It does not display live prices or account values until a verified broker feed is implemented.
 - Historical candle retrieval remains disconnected until an official broker/platform adapter is implemented and verified.
+- Tick candle aggregation is implemented and unit-testable, but live tick delivery requires a verified broker adapter.
 - No broker connection, signal generation, or order routing is implemented.
 - Live execution and order permission remain disabled.
 
 ## Broker integration
-Alpari account connectivity depends on the account/server and supported platform APIs. Validate the official connectivity path and demo-account behavior before implementing any bridge. A future history adapter must preserve broker-provided OHLCV values and pass them through CandleHistoryService and CandleHistoryPipeline before display. Credentials must never be embedded in source code.
+Alpari account connectivity depends on the account/server and supported platform APIs. Validate the official connectivity path and demo-account behavior before implementing any bridge. A future history adapter must preserve broker-provided OHLCV values and pass them through CandleHistoryService and CandleHistoryPipeline before display. A future tick adapter must forward original broker tick events with their source price basis and pass them to TickCandleBuilder. Credentials must never be embedded in source code.
 
 ## Build and verification
 GitHub Actions runs `gradle testDebugUnitTest assembleDebug`, uploads the debug APK, and publishes unit-test XML reports when available.
