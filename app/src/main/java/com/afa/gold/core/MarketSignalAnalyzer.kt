@@ -150,15 +150,26 @@ class MarketSignalAnalyzer(
         val candidate = if (proposedSide != null && entry != null && stop != null &&
             riskDistance != null && riskDistance > 0.0
         ) {
-            val rewardDistance = riskDistance * TARGET_R_MULTIPLE
-            val target = if (proposedSide == PositionSide.LONG) entry + rewardDistance else entry - rewardDistance
-            if (target > 0.0) {
+            val entryDecimal = BigDecimal.valueOf(entry)
+            val stopDecimal = BigDecimal.valueOf(stop)
+            val riskDecimal = if (proposedSide == PositionSide.LONG) {
+                entryDecimal.subtract(stopDecimal)
+            } else {
+                stopDecimal.subtract(entryDecimal)
+            }
+            val rewardDecimal = riskDecimal.multiply(BigDecimal.valueOf(TARGET_R_MULTIPLE))
+            val targetDecimal = if (proposedSide == PositionSide.LONG) {
+                entryDecimal.add(rewardDecimal)
+            } else {
+                entryDecimal.subtract(rewardDecimal)
+            }
+            if (targetDecimal > BigDecimal.ZERO) {
                 SignalCandidate(
                     symbol = expectedSymbol,
                     side = proposedSide,
-                    entryPrice = BigDecimal.valueOf(entry),
-                    stopLoss = BigDecimal.valueOf(stop),
-                    takeProfit = BigDecimal.valueOf(target),
+                    entryPrice = entryDecimal,
+                    stopLoss = stopDecimal,
+                    takeProfit = targetDecimal,
                     createdAtMillis = nowMillis,
                     expiresAtMillis = nowMillis + SIGNAL_LIFETIME_MILLIS,
                     rationale = "Tick-flow and range-break analysis; six-engine consensus required"
