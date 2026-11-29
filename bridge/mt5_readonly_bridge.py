@@ -17,8 +17,8 @@ CERT_FILE = os.environ.get("AFA_BRIDGE_TLS_CERT", "")
 KEY_FILE = os.environ.get("AFA_BRIDGE_TLS_KEY", "")
 MT5_LOCK = threading.Lock()
 
-if len(TOKEN) < 24:
-    raise SystemExit("Set AFA_BRIDGE_TOKEN to a random secret of at least 24 characters.")
+if not (24 <= len(TOKEN) <= 256) or any(ch not in "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._~-" for ch in TOKEN):
+    raise SystemExit("Set AFA_BRIDGE_TOKEN to a 24-256 character URL-safe random secret.")
 if not 1 <= PORT <= 65535:
     raise SystemExit("AFA_BRIDGE_PORT must be between 1 and 65535.")
 try:
@@ -124,6 +124,29 @@ class Handler(BaseHTTPRequestHandler):
 class BridgeServer(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = False
+    request_queue_size = 16
+    _slots = threading.BoundedSemaphore(8)
+
+    def get_request(self):
+        request, address = super().get_request()
+        request.settimeout(5.0)
+        return request, address
+
+    def process_request(self, request, client_address):
+        if not self._slots.acquire(timeout=1.0):
+            self.shutdown_request(request)
+            return
+        try:
+            super().process_request(request, client_address)
+        except Exception:
+            self._slots.release()
+            raise
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self._slots.release()
 
 server = BridgeServer((str(BIND_ADDRESS), PORT), Handler)
 if USE_TLS:
