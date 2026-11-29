@@ -74,4 +74,34 @@ class EngineApprovalBoardTest {
         assertFalse(board.beginCycle("  "))
         assertNull(board.snapshot("  "))
     }
+
+    @Test
+    fun completedCycleIsSealedAgainstFurtherReports() {
+        board.beginCycle("CYCLE-SEALED")
+        EngineName.entries.forEach { board.submit("CYCLE-SEALED", report(it)) }
+
+        assertEquals(
+            EngineSubmissionStatus.CYCLE_SEALED,
+            board.submit("CYCLE-SEALED", report(EngineName.FLOW))
+        )
+        assertEquals(Decision.APPROVED_FOR_RISK_CHECK, board.snapshot("CYCLE-SEALED")!!.decision)
+    }
+
+    @Test
+    fun rejectedCompleteCycleCannotBeChangedByLateApproval() {
+        board.beginCycle("CYCLE-REJECT")
+        EngineName.entries.forEach { engine ->
+            board.submit(
+                "CYCLE-REJECT",
+                report(engine, if (engine == EngineName.RISK) EngineApproval.REJECT else EngineApproval.APPROVE)
+            )
+        }
+
+        assertEquals(
+            EngineSubmissionStatus.CYCLE_SEALED,
+            board.submit("CYCLE-REJECT", report(EngineName.RISK, EngineApproval.APPROVE))
+        )
+        assertEquals(Decision.WAIT, board.snapshot("CYCLE-REJECT")!!.decision)
+    }
+
 }
