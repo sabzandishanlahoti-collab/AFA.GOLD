@@ -20,10 +20,21 @@ fun TickCandleChart(
     modifier: Modifier = Modifier,
     visibleCount: Int = 80
 ) {
-    val visibleCandles = snapshot.candles.takeLast(visibleCount.coerceIn(1, 500))
+    // Reject malformed broker records before they reach Canvas. Non-finite values can
+    // create invalid drawing coordinates on some Android graphics backends.
+    val safeCandles = snapshot.candles.filter { candle ->
+        candle.open.isFinite() && candle.high.isFinite() &&
+            candle.low.isFinite() && candle.close.isFinite() &&
+            candle.high >= candle.low &&
+            candle.open >= candle.low && candle.open <= candle.high &&
+            candle.close >= candle.low && candle.close <= candle.high &&
+            candle.low > 0.0
+    }
+    val visibleCandles = safeCandles.takeLast(visibleCount.coerceIn(1, 500))
     Box(modifier = modifier) {
         Canvas(modifier = Modifier.fillMaxSize()) {
-            val grid = Color(0xFF34393D)
+            if (size.width <= 0f || size.height <= 0f || !size.width.isFinite() || !size.height.isFinite()) return@Canvas
+            val grid = Color(0xFF31505A)
             for (i in 1..4) {
                 val y = size.height * i / 5f
                 drawLine(grid, Offset(0f, y), Offset(size.width, y), 1f)
@@ -37,20 +48,24 @@ fun TickCandleChart(
             val lowest = visibleCandles.minOf { it.low }
             val highest = visibleCandles.maxOf { it.high }
             val rawRange = highest - lowest
-            val range = if (rawRange > 0.0 && rawRange.isFinite()) rawRange else max(highest * 0.001, 0.01)
+            if (!lowest.isFinite() || !highest.isFinite()) return@Canvas
+            val range = if (rawRange > 0.0 && rawRange.isFinite()) rawRange else max(kotlin.math.abs(highest) * 0.001, 0.01)
             val padding = range * 0.08
             val chartMin = lowest - padding
             val chartMax = highest + padding
             val chartRange = chartMax - chartMin
-            if (!chartRange.isFinite() || chartRange <= 0.0) return@Canvas
+            if (!chartMin.isFinite() || !chartMax.isFinite() || !chartRange.isFinite() || chartRange <= 0.0) return@Canvas
 
-            fun y(price: Double): Float =
-                (size.height - ((price - chartMin) / chartRange * size.height)).toFloat()
+            fun y(price: Double): Float {
+                val coordinate = size.height - ((price - chartMin) / chartRange * size.height)
+                return coordinate.toFloat().takeIf { it.isFinite() }?.coerceIn(0f, size.height) ?: size.height / 2f
+            }
 
             val slot = size.width / visibleCandles.size
             val candleWidth = (slot * 0.58f).coerceIn(1.5f, 9f)
             visibleCandles.forEachIndexed { index, candle ->
                 val x = slot * (index + 0.5f)
+                if (!x.isFinite()) return@forEachIndexed
                 val rising = candle.close >= candle.open
                 val candleColor = if (rising) Color(0xFF48C78E) else Color(0xFFE06C59)
                 drawLine(
