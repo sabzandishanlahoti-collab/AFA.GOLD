@@ -10,9 +10,7 @@ import kotlinx.coroutines.launch
 
 /**
  * Lifecycle-neutral state holder for a single broker tick-chart subscription.
- *
- * The host owns the supplied CoroutineScope and decides when to start or stop
- * this controller. Only snapshots emitted by TickCandleStreamSession are exposed.
+ * The host owns the supplied CoroutineScope and decides when to start or stop.
  */
 class TickCandleChartController(
     scope: CoroutineScope,
@@ -28,16 +26,18 @@ class TickCandleChartController(
     private var subscriptionJob: Job? = null
 
     /**
-     * Starts one subscription. A cancelled subscription remains the owner until
-     * its finally block has published Disconnected and the job has completed.
+     * Starts one subscription. If a cancelled subscription is still unwinding,
+     * the replacement waits for it to finish before subscribing. This prevents
+     * overlapping broker streams even when start() follows stop() immediately.
      */
     @Synchronized
     fun start(): Job {
-        subscriptionJob?.let { current ->
-            if (!current.isCompleted) return current
-        }
+        val previous = subscriptionJob
+        if (previous?.isActive == true) return previous
 
+        val predecessor = previous?.takeIf { !it.isCompleted }
         val job = ownerScope.launch(start = CoroutineStart.LAZY) {
+            predecessor?.join()
             session.collect { snapshot -> mutableSnapshots.value = snapshot }
         }
         subscriptionJob = job
