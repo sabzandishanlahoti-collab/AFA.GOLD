@@ -19,7 +19,8 @@ data class Position(
     val netProfitLoss: BigDecimal = BigDecimal.ZERO,
     val status: PositionStatus = PositionStatus.OPEN,
     val openedAtMillis: Long,
-    val brokerTicket: String? = null
+    val brokerTicket: String? = null,
+    val realizedProfitLoss: BigDecimal = BigDecimal.ZERO
 ) {
     init {
         require(id.isNotBlank())
@@ -149,7 +150,8 @@ data class PositionBook(val positions: List<Position> = emptyList()) {
         val remaining = current.remainingVolume - amount
         val updated = current.copy(
             remainingVolume = remaining,
-            status = if (remaining.compareTo(BigDecimal.ZERO) == 0) PositionStatus.CLOSED else PositionStatus.OPEN
+            status = if (remaining.compareTo(BigDecimal.ZERO) == 0) PositionStatus.CLOSED else PositionStatus.OPEN,
+            netProfitLoss = current.netProfitLoss + command.realizedProfitLoss
         )
         return replace(index, updated, id)
     }
@@ -159,7 +161,7 @@ data class PositionBook(val positions: List<Position> = emptyList()) {
         val index = positions.indexOfFirst { it.id == id && it.status == PositionStatus.OPEN }
         if (index < 0) return reject(PositionBookError.POSITION_NOT_FOUND)
         val current = positions[index]
-        return replace(index, current.copy(remainingVolume = BigDecimal.ZERO, status = PositionStatus.CLOSED), id)
+        return replace(index, current.copy(remainingVolume = BigDecimal.ZERO, status = PositionStatus.CLOSED, netProfitLoss = current.netProfitLoss + command.realizedProfitLoss), id)
     }
 
     private fun closeAll(): PositionBookResult {
