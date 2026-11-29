@@ -18,7 +18,7 @@ import (
 	"github.com/sabzandishanlahoti-collab/afa-gold/server/internal/activation"
 )
 
-//go:embed migrations/*.sql
+//go:embed ../../migrations/*.sql
 var migrations embed.FS
 
 func main() {
@@ -43,7 +43,7 @@ func run() error {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	if err := db.PingContext(ctx); err != nil { return fmt.Errorf("database ping: %w", err) }
-	migration, err := migrations.ReadFile("migrations/001_subscription_security.sql")
+	migration, err := migrations.ReadFile("../../migrations/001_subscription_security.sql")
 	if err != nil { return fmt.Errorf("read migration: %w", err) }
 	if _, err := db.ExecContext(ctx, string(migration)); err != nil { return fmt.Errorf("apply migration: %w", err) }
 
