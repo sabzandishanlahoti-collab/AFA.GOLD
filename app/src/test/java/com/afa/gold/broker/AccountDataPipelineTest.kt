@@ -13,11 +13,20 @@ class AccountDataPipelineTest {
     }
 
     @Test
-    fun validSnapshotBecomesVerifiedReadOnlyState() {
-        val state = pipeline.evaluate(AccountSnapshot(1_250.5, 800.25, " usd "))
+    fun validSnapshotPreservesBrokerBalanceAndNormalizesCurrency() {
+        val state = pipeline.evaluate(AccountSnapshot(1_250.5, 800.25, " usd ", 1_300.0))
         assertTrue(state is AccountDataState.Verified)
         assertEquals(
-            AccountDataState.Verified(1_250.5, 800.25, "USD"),
+            AccountDataState.Verified(1_300.0, 1_250.5, 800.25, "USD"),
+            state
+        )
+    }
+
+    @Test
+    fun missingBalanceStaysUnavailableInsteadOfUsingEquity() {
+        val state = pipeline.evaluate(AccountSnapshot(1_250.5, 800.25, "USD"))
+        assertEquals(
+            AccountDataState.Verified(null, 1_250.5, 800.25, "USD"),
             state
         )
     }
@@ -35,6 +44,14 @@ class AccountDataPipelineTest {
         assertEquals(
             AccountDataState.Rejected(AccountRejection.INVALID_FREE_MARGIN),
             pipeline.evaluate(AccountSnapshot(1_000.0, -0.01, "USD"))
+        )
+    }
+
+    @Test
+    fun invalidBalanceIsRejected() {
+        assertEquals(
+            AccountDataState.Rejected(AccountRejection.INVALID_BALANCE),
+            pipeline.evaluate(AccountSnapshot(1_000.0, 500.0, "USD", Double.POSITIVE_INFINITY))
         )
     }
 

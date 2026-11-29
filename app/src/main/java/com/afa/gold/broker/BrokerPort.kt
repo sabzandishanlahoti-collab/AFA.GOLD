@@ -1,7 +1,18 @@
 package com.afa.gold.broker
 
 data class Quote(val symbol: String, val bid: Double, val ask: Double, val timestampMillis: Long)
-data class AccountSnapshot(val equity: Double, val freeMargin: Double, val currency: String)
+
+/**
+ * Read-only account snapshot. Balance is nullable because some broker APIs
+ * expose equity and free margin but omit balance from this endpoint.
+ * A missing balance must remain missing; adapters must never substitute equity.
+ */
+data class AccountSnapshot(
+    val equity: Double,
+    val freeMargin: Double,
+    val currency: String,
+    val balance: Double? = null
+)
 
 interface BrokerPort {
     suspend fun quote(symbol: String): Quote?

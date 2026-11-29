@@ -9,9 +9,27 @@ class AccountRiskGuardTest {
 
     @Test
     fun acceptsValidAccountSnapshot() {
-        val result = guard.validate(AccountSnapshot(1_000.0, 750.0, "USD"))
+        val result = guard.validate(AccountSnapshot(1_000.0, 750.0, "USD", 900.0))
         assertTrue(result.accepted)
         assertEquals(AccountRejection.NONE, result.rejection)
+    }
+
+    @Test
+    fun acceptsMissingBalanceWithoutInventingIt() {
+        val result = guard.validate(AccountSnapshot(1_000.0, 750.0, "USD"))
+        assertTrue(result.accepted)
+    }
+
+    @Test
+    fun rejectsInvalidBalance() {
+        assertEquals(
+            AccountRejection.INVALID_BALANCE,
+            guard.validate(AccountSnapshot(1_000.0, 750.0, "USD", Double.NaN)).rejection
+        )
+        assertEquals(
+            AccountRejection.INVALID_BALANCE,
+            guard.validate(AccountSnapshot(1_000.0, 750.0, "USD", -0.01)).rejection
+        )
     }
 
     @Test
