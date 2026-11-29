@@ -7,8 +7,9 @@ Independent Android XAUUSD terminal foundation with a dark gold/copper dashboard
 - Market status panel for XAUUSD and Alpari bridge state
 - Six engine status modules: FLOW, LIQUIDITY, STRUCTURE, VOLATILITY, SNIPER, RISK
 - Account and risk status placeholders
-- Broker data interface, fail-closed quote/account guards, and a validated market-data display pipeline
+- Broker data interface, fail-closed quote/account guards, and validated market-data display pipeline
 - Market-data pipeline distinguishes disconnected, rejected, and validated quote states; it never fabricates prices
+- Read-only account data pipeline distinguishes disconnected, rejected, and verified account snapshots; it never authorizes orders
 - OHLCV candle guard validates broker-supplied symbol, time range, finite positive OHLC prices, high/low consistency, and non-negative finite volume
 - Candle history pipeline publishes only structurally valid, chronological broker candles
 - CandleHistoryPort defines explicit XAUUSD history requests, supported timeframes, and a hard 5,000-candle request cap
