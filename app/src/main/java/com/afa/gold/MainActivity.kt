@@ -202,8 +202,11 @@ fun AfaGoldScreen(
         )
     }
     val context = LocalContext.current
-    val historyLoad = remember(context) {
-        runCatching { TradeHistoryStore(File(context.filesDir, "trade-history.afa")).load() }
+    val historyStore = remember(context) {
+        TradeHistoryStore(File(context.filesDir, "trade-history.afa"))
+    }
+    val historyLoad = remember(historyStore) {
+        runCatching { historyStore.load() }
     }
     var selectedWorkspace by remember { mutableStateOf("CHART") }
     var paperSnapshot by remember(paperTradingEngine) {
@@ -225,8 +228,12 @@ fun AfaGoldScreen(
         paperTradingEngine != null && paperQuote != null -> { id ->
             val result = paperTradingEngine.close(id, paperQuote, System.currentTimeMillis())
             paperSnapshot = result.state
-            paperActionStatus = if (result.accepted) "PAPER POSITION CLOSED • $id"
-                else "PAPER CLOSE REJECTED • ${result.error}"
+            val persisted = if (result.accepted) runCatching { historyStore.replace(result.state.history) }.isSuccess else true
+            paperActionStatus = when {
+                !result.accepted -> "PAPER CLOSE REJECTED • ${result.error}"
+                !persisted -> "POSITION CLOSED • HISTORY SAVE FAILED"
+                else -> "PAPER POSITION CLOSED • $id"
+            }
         }
         paperTradingEngine != null -> null
         else -> onClosePosition
@@ -240,8 +247,12 @@ fun AfaGoldScreen(
                     System.currentTimeMillis()
                 )
                 paperSnapshot = result.state
-                paperActionStatus = if (result.accepted) "PAPER CLOSE ALL COMPLETE • ${result.closedPositionIds.size} POSITIONS"
-                    else "PAPER CLOSE ALL REJECTED • ${result.error}"
+                val persisted = if (result.accepted) runCatching { historyStore.replace(result.state.history) }.isSuccess else true
+                paperActionStatus = when {
+                    !result.accepted -> "PAPER CLOSE ALL REJECTED • ${result.error}"
+                    !persisted -> "CLOSE ALL COMPLETE • HISTORY SAVE FAILED"
+                    else -> "PAPER CLOSE ALL COMPLETE • ${result.closedPositionIds.size} POSITIONS"
+                }
             }) else null
         }
         paperTradingEngine != null -> null
@@ -297,11 +308,20 @@ fun AfaGoldScreen(
                             engine = paperTradingEngine,
                             quote = paperQuote,
                             marketSymbol = (displayedMarketState as? MarketDataState.Live)?.symbol,
-                            onSnapshot = { paperSnapshot = it },
+                            onSnapshot = {
+                                paperSnapshot = it
+                                if (it.history.all().isNotEmpty()) {
+                                    val persisted = runCatching { historyStore.replace(it.history) }.isSuccess
+                                    if (!persisted) paperActionStatus = "PAPER HISTORY SAVE FAILED"
+                                }
+                            },
                             onStatus = { paperActionStatus = it }
                         )
                     }
-                    "HISTORY" -> TradeHistoryPanel(paperSnapshot?.history ?: historyLoad.getOrNull(), historyLoad.exceptionOrNull())
+                    "HISTORY" -> TradeHistoryPanel(
+                        paperSnapshot?.history?.takeIf { it.all().isNotEmpty() } ?: historyLoad.getOrNull(),
+                        historyLoad.exceptionOrNull()
+                    )
                     "ACCOUNT" -> {
                         StatusPanel(displayedMarketState, brokerSnapshot)
                         AccountPanel(accountMetrics, floatingProfit, brokerSnapshot?.account)
