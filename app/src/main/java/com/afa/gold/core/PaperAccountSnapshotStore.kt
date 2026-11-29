@@ -19,7 +19,7 @@ class PaperAccountSnapshotStore(private val file: File) {
                 if(n<0||n>MAX_POSITIONS)throw IOException("Invalid position count")
                 val positions=ArrayList<Position>(n); val positionIds=HashSet<String>(); repeat(n){ val position=readPosition(i); if(position.id.isBlank()||!positionIds.add(position.id)) throw IOException("Invalid or duplicate position ID"); positions.add(position) }
                 val dn=i.readInt(); if(dn<0||dn>MAX_DEALS)throw IOException("Invalid deal count")
-                var history=TradeHistory(); val dealIds=HashSet<String>(); repeat(dn){ val deal=readDeal(i); if(!dealIds.add(deal.dealId)) throw IOException("Duplicate deal ID"); history=history.append(deal) }
+                var history=TradeHistory(); val dealIds=HashSet<String>(); repeat(dn){ val deal=readDeal(i); if(deal.dealId.isBlank()||!dealIds.add(deal.dealId)) throw IOException("Invalid or duplicate deal ID"); history=history.append(deal) }
                 if(i.read()!=-1)throw IOException("Trailing data")
                 require(balance>BigDecimal.ZERO); require(positions.map{it.id}.toSet().size==positions.size); require(history.all().map{it.dealId}.toSet().size==history.all().size)
                 PaperTradingSnapshot(balance,PositionBook(positions),history)
@@ -32,7 +32,7 @@ class PaperAccountSnapshotStore(private val file: File) {
     }
     fun save(snapshot:PaperTradingSnapshot)=synchronized(lock){
         require(snapshot.balance>BigDecimal.ZERO); require(snapshot.book.positions.size<=MAX_POSITIONS)
-        require(snapshot.history.all().size<=MAX_DEALS); require(snapshot.book.positions.map{it.id}.toSet().size==snapshot.book.positions.size)\n        require(snapshot.history.all().map{it.dealId}.toSet().size==snapshot.history.all().size)
+        require(snapshot.history.all().size<=MAX_DEALS); require(snapshot.book.positions.map{it.id}.toSet().size==snapshot.book.positions.size)\n        require(snapshot.history.all().all{it.dealId.isNotBlank()}); require(snapshot.history.all().map{it.dealId}.toSet().size==snapshot.history.all().size)
         val parent=file.absoluteFile.parentFile?:throw IOException("Missing directory")
         if(!parent.exists()&&!parent.mkdirs())throw IOException("Cannot create directory")
         val tmp=File(parent,file.name+".tmp")
