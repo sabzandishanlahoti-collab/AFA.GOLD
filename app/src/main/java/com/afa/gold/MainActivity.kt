@@ -18,6 +18,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.afa.gold.broker.MarketDataState
+import java.util.Locale
 
 private val Gold = Color(0xFFD8AE48)
 private val Copper = Color(0xFF9B7040)
@@ -33,7 +35,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-fun AfaGoldScreen() {
+fun AfaGoldScreen(marketDataState: MarketDataState = MarketDataState.Disconnected) {
     MaterialTheme {
         Column(
             modifier = Modifier
@@ -59,9 +61,9 @@ fun AfaGoldScreen() {
                 )
             }
 
-            StatusPanel()
+            StatusPanel(marketDataState)
 
-            ChartPanel()
+            ChartPanel(marketDataState)
 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SectionHeading("ENGINE CONTROL", "6 CORE MODULES")
@@ -96,19 +98,22 @@ fun AfaGoldScreen() {
 }
 
 @Composable
-private fun StatusPanel() {
+private fun StatusPanel(marketDataState: MarketDataState) {
+    val feed = when (marketDataState) {
+        MarketDataState.Disconnected -> Triple("NOT CONNECTED", Muted, "WAITING FOR BROKER QUOTE")
+        is MarketDataState.Rejected -> Triple("QUOTE REJECTED", Color(0xFFE07A63), marketDataState.reason.name)
+        is MarketDataState.Live -> Triple("VERIFIED QUOTE", Gold, "AGE " + marketDataState.ageMillis + " ms")
+    }
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(containerColor = Panel)
     ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             SectionHeading("MARKET STATUS", "XAUUSD")
             HorizontalDivider(color = Copper.copy(alpha = 0.45f))
-            StatusLine("DATA FEED", "NOT CONNECTED", Muted)
+            StatusLine("DATA FEED", feed.first, feed.second)
+            Text(feed.third, color = Muted, fontSize = 9.sp)
             StatusLine("BROKER", "ALPARI • BRIDGE PENDING", Gold)
             StatusLine("DECISION CORE", "WAIT", Gold)
             StatusLine("LIVE EXECUTION", "DISABLED", Color(0xFFE07A63))
@@ -117,21 +122,17 @@ private fun StatusPanel() {
 }
 
 @Composable
-private fun ChartPanel() {
+private fun ChartPanel(marketDataState: MarketDataState) {
+    val quote = marketDataState as? MarketDataState.Live
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(containerColor = Panel)
     ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            SectionHeading("XAUUSD PRICE CHART", "CANDLES: 0")
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            SectionHeading(if (quote == null) "XAUUSD PRICE CHART" else "XAUUSD VERIFIED QUOTE", "CANDLES: 0")
             Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(170.dp)
+                modifier = Modifier.fillMaxWidth().height(170.dp)
                     .background(Color(0xFF171A1D), RoundedCornerShape(8.dp)),
                 contentAlignment = Alignment.Center
             ) {
@@ -146,20 +147,46 @@ private fun ChartPanel() {
                         drawLine(grid, Offset(x, 0f), Offset(x, size.height), 1f)
                     }
                 }
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("WAITING FOR VERIFIED MARKET DATA", color = Gold, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                    Text("No synthetic prices or candles are displayed", color = Muted, fontSize = 10.sp)
+                if (quote == null) {
+                    val rejected = marketDataState as? MarketDataState.Rejected
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            if (rejected == null) "WAITING FOR VERIFIED MARKET DATA" else "LATEST BROKER QUOTE REJECTED",
+                            color = Gold, fontSize = 11.sp, fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            rejected?.reason?.name ?: "No synthetic prices or candles are displayed",
+                            color = Muted, fontSize = 10.sp
+                        )
+                    }
+                } else {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("VERIFIED XAUUSD QUOTE", color = Gold, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            "BID  " + price(quote.bid) + "     ASK  " + price(quote.ask),
+                            color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            "SPREAD " + price(quote.spread) + "  •  AGE " + quote.ageMillis + " ms",
+                            color = Muted, fontSize = 10.sp
+                        )
+                        Text("CANDLE HISTORY NOT CONNECTED", color = Muted, fontSize = 9.sp)
+                    }
                 }
             }
             Text(
-                "LIVE FEED DISCONNECTED • CHART WILL POPULATE FROM VALIDATED QUOTES",
-                color = Muted,
-                fontSize = 9.sp,
-                letterSpacing = 0.3.sp
+                when (marketDataState) {
+                    MarketDataState.Disconnected -> "LIVE FEED DISCONNECTED • NO MARKET VALUES AVAILABLE"
+                    is MarketDataState.Rejected -> "QUOTE BLOCKED BY MARKET DATA GUARD • NO VALUES PUBLISHED"
+                    is MarketDataState.Live -> "QUOTE PASSED VALIDATION • HISTORICAL CANDLE FEED STILL PENDING"
+                },
+                color = Muted, fontSize = 9.sp, letterSpacing = 0.3.sp
             )
         }
     }
 }
+
+private fun price(value: Double): String = String.format(Locale.US, "%.2f", value)
 
 @Composable
 private fun AccountPanel() {
