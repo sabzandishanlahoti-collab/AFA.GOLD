@@ -45,6 +45,20 @@ class MarketDataPipeline(
         )
     }
 
+    /** Selects a fresh primary feed, falling back to a fresh secondary feed when needed. */
+    fun selectFresh(primary: MarketDataState?, secondary: MarketDataState?, fallback: MarketDataState, nowMillis: Long): MarketDataState {
+        val checkedPrimary = primary?.let { refresh(it, nowMillis) }
+        val checkedSecondary = secondary?.let { refresh(it, nowMillis) }
+        return when {
+            checkedPrimary is MarketDataState.Live -> checkedPrimary
+            checkedSecondary is MarketDataState.Live -> checkedSecondary
+            checkedSecondary is MarketDataState.Rejected -> checkedSecondary
+            checkedPrimary != null -> checkedPrimary
+            checkedSecondary != null -> checkedSecondary
+            else -> refresh(fallback, nowMillis)
+        }
+    }
+
     fun evaluate(quote: Quote?, nowMillis: Long): MarketDataState {
         if (quote == null) return MarketDataState.Disconnected
 
