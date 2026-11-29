@@ -306,10 +306,6 @@ fun AfaGoldScreen(
         mutableStateOf(paperTradingEngine?.instrumentSpec?.volumeMinimum?.stripTrailingZeros()?.toPlainString() ?: "")
     }
     val autoPaperVolume = runCatching { BigDecimal(autoPaperVolumeText.trim()) }.getOrNull()
-    val canStartAutoPaper = paperTradingEngine?.instrumentSpec?.let { spec ->
-        paperQuote != null && autoPaperVolume != null && spec.acceptsVolume(autoPaperVolume) &&
-            spec.symbol.equals(marketSymbol, ignoreCase = true)
-    } == true
     val paperSignalExecutor = remember { com.afa.gold.core.PaperSignalExecutor() }
     val paperQuote = (displayedMarketState as? MarketDataState.Live)
         ?.takeIf {
@@ -323,6 +319,10 @@ fun AfaGoldScreen(
         }
     val activePositionBook = paperSnapshot?.book ?: positionBook
     val marketSymbol = (displayedMarketState as? MarketDataState.Live)?.symbol
+    val canStartAutoPaper = paperTradingEngine?.instrumentSpec?.let { spec ->
+        paperQuote != null && autoPaperVolume != null && spec.acceptsVolume(autoPaperVolume) &&
+            spec.symbol.equals(marketSymbol, ignoreCase = true)
+    } == true
     // Protective exits use a stricter freshness bound than the account display.
     // A quote older than 1.5 seconds must never trigger an automatic paper close.
     val protectionQuote = (displayedMarketState as? MarketDataState.Live)
