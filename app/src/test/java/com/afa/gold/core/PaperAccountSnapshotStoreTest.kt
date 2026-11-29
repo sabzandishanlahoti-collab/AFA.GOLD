@@ -20,4 +20,26 @@ class PaperAccountSnapshotStoreTest {
  }
  @Test fun missingReturnsNull(){assertNull(PaperAccountSnapshotStore(File(folder.root,"absent")).load())}
  @Test(expected=IOException::class) fun corruptRejected(){val f=File(folder.root,"bad");f.writeBytes(byteArrayOf(1,2,3));PaperAccountSnapshotStore(f).load()}
+
+ @Test fun persistedSnapshotCanInitializeEngineAndContinueLedger(){
+  val config=PaperTradingConfig(startingBalance=BigDecimal("10000"),currency="USD",contractMultiplier=BigDecimal("100"),commissionPerLotPerSide=BigDecimal("2"),feesPerLotPerSide=BigDecimal("0.5"))
+  val quote=PositionMarketQuote(BigDecimal("2000.00"),BigDecimal("2000.20"))
+  val original=PaperTradingEngine(config)
+  assertTrue(original.open("restore-check","XAUUSD",PositionSide.LONG,BigDecimal.ONE,quote,10).accepted)
+  val file=File(folder.root,"resume.afa")
+  val store=PaperAccountSnapshotStore(file)
+  store.save(original.snapshot())
+  val loaded=store.load()!!
+  val resumed=PaperTradingEngine(config,initialSnapshot=loaded)
+  assertEquals("restore-check",resumed.snapshot().book.openPositions.single().id)
+  assertEquals(1,resumed.snapshot().history.all().size)
+  assertTrue(resumed.close("restore-check",PositionMarketQuote(BigDecimal("2001.00"),BigDecimal("2001.20")),11).accepted)
+  assertEquals(0,resumed.snapshot().balance.compareTo(BigDecimal("10095.00")))
+  store.save(resumed.snapshot())
+  val afterClose=store.load()!!
+  assertTrue(afterClose.book.openPositions.isEmpty())
+  assertEquals(2,afterClose.history.all().size)
+  assertEquals(0,afterClose.balance.compareTo(BigDecimal("10095.00")))
+ }
+
 }
