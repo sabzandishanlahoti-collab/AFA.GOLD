@@ -49,12 +49,20 @@ class MarketDataGuard(
         if (quote.timestampMillis <= 0L || nowMillis <= 0L) {
             return QuoteCheck(false, QuoteRejection.INVALID_TIMESTAMP)
         }
-        if (quote.timestampMillis > nowMillis + futureToleranceMillis) {
+        if (quote.timestampMillis > nowMillis &&
+            quote.timestampMillis - nowMillis > futureToleranceMillis
+        ) {
             return QuoteCheck(false, QuoteRejection.FUTURE_TIMESTAMP)
         }
-        if (nowMillis - quote.timestampMillis > maxAgeMillis) {
+        if (quote.timestampMillis <= nowMillis &&
+            nowMillis - quote.timestampMillis > maxAgeMillis
+        ) {
             return QuoteCheck(false, QuoteRejection.STALE_QUOTE)
         }
-        return QuoteCheck(true, QuoteRejection.NONE, quote.ask - quote.bid)
+        val spread = quote.ask - quote.bid
+        if (!spread.isFinite()) {
+            return QuoteCheck(false, QuoteRejection.INVALID_PRICE)
+        }
+        return QuoteCheck(true, QuoteRejection.NONE, spread)
     }
 }
