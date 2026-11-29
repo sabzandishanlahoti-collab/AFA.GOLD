@@ -46,9 +46,9 @@ class PaperTradingEngineTest {
         val account = engine.accountSnapshot(mapOf(
             "XAUUSD" to PositionMarketQuote(BigDecimal("2001.00"), BigDecimal("2001.20"))
         ))
-        // $80 unrealized gross less $2.50 opening costs.
-        assertEquals(0, account.floatingNetProfitLoss.compareTo(BigDecimal("77.50")))
-        assertEquals(0, account.equity.compareTo(BigDecimal("10077.50")))
+        // $80 gross less $2.50 opening and $2.50 estimated closing costs.
+        assertEquals(0, account.floatingNetProfitLoss.compareTo(BigDecimal("75.00")))
+        assertEquals(0, account.equity.compareTo(BigDecimal("10075.00")))
     }
 
     @Test fun invalidQuoteAndDuplicatePositionAreRejected() {
