@@ -70,10 +70,12 @@ class Handler(BaseHTTPRequestHandler):
             return
         symbol = symbol_values[0]
         with MT5_LOCK:
-            if not mt5.initialize():
-                self.reply(503, {"connected": False, "error": "terminal_unavailable"})
-                return
             try:
+                # Keep the MT5 session alive between 500 ms quote polls. Reinitialize
+                # lazily after terminal loss instead of initialize/shutdown per request.
+                if mt5.terminal_info() is None and not mt5.initialize():
+                    self.reply(503, {"connected": False, "error": "terminal_unavailable"})
+                    return
                 info = mt5.symbol_info(symbol)
                 if info is None:
                     self.reply(503, {"connected": False, "error": "symbol_unavailable"})
@@ -100,8 +102,6 @@ class Handler(BaseHTTPRequestHandler):
                                  "ask": ask, "timestampMillis": stamp, "source": "MT5"})
             except Exception:
                 self.reply(503, {"connected": False, "error": "quote_read_failed"})
-            finally:
-                mt5.shutdown()
 
     def reply(self, status, data):
         raw = json.dumps(data, separators=(",", ":")).encode("utf-8")
@@ -165,3 +165,5 @@ try:
     server.serve_forever()
 finally:
     server.server_close()
+    with MT5_LOCK:
+        mt5.shutdown()
