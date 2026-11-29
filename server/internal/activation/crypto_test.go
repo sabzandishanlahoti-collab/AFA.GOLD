@@ -32,7 +32,6 @@ func TestParseKeyAndVerifyBoundChallenge(t *testing.T) {
 	key, canonical, err := ParseDevicePublicKey(base64.StdEncoding.EncodeToString(der))
 	if err != nil { t.Fatal(err) }
 	if DeviceThumbprint(der) != DeviceThumbprint(canonical) { t.Fatal("thumbprint not canonical") }
-
 	nonce := make([]byte, 32)
 	if _, err := rand.Read(nonce); err != nil { t.Fatal(err) }
 	message, err := ChallengeMessage("challenge-123", nonce)
