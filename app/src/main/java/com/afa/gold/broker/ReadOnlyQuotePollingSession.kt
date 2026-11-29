@@ -2,6 +2,8 @@ package com.afa.gold.broker
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
 
 /** Minimal read-only quote source contract for polling and deterministic tests. */
 interface QuotePollingSource {
@@ -24,19 +26,24 @@ class ReadOnlyQuotePollingSession(
 
     suspend fun collect(onState: (MarketDataState) -> Unit) {
         onState(MarketDataState.Disconnected)
-        while (true) {
-            val cycleStartedNanos = System.nanoTime()
-            val result = try {
-                bridge.quote()
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                MarketDataState.Disconnected
+        try {
+            while (true) {
+                val cycleStartedNanos = System.nanoTime()
+                val result = try {
+                    bridge.quote()
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    MarketDataState.Disconnected
+                }
+                onState(pipeline.refresh(result, System.currentTimeMillis()))
+                val elapsedMillis = (System.nanoTime() - cycleStartedNanos) / 1_000_000L
+                val remainingMillis = intervalMillis - elapsedMillis
+                if (remainingMillis > 0L) delay(remainingMillis)
             }
-            onState(pipeline.refresh(result, System.currentTimeMillis()))
-            val elapsedMillis = (System.nanoTime() - cycleStartedNanos) / 1_000_000L
-            val remainingMillis = intervalMillis - elapsedMillis
-            if (remainingMillis > 0L) delay(remainingMillis)
+        } finally {
+            // Do not leave the UI holding a stale LIVE state after lifecycle cancellation.
+            if (!currentCoroutineContext().isActive) onState(MarketDataState.Disconnected)
         }
     }
 }
