@@ -94,6 +94,17 @@ class PaperTradingEngineTest {
         assertEquals(2, result.state.history.all().size)
     }
 
+    @Test fun floatingEquityIncludesEstimatedClosingCostsForNetProfit() {
+        val engine = PaperTradingEngine(config)
+        assertTrue(engine.open("L1", "XAUUSD", PositionSide.LONG, BigDecimal.ONE, quote, 1).accepted)
+        val account = engine.accountSnapshot(mapOf(
+            "XAUUSD" to PositionMarketQuote(BigDecimal("2001.00"), BigDecimal("2001.20"))
+        ))
+        // $80 gross minus both opening and estimated closing costs ($5 total).
+        assertEquals(0, account.floatingNetProfitLoss.compareTo(BigDecimal("75.00")))
+        assertEquals(0, account.equity.compareTo(BigDecimal("10075.00")))
+    }
+
     @Test fun missingQuoteDoesNotInventFloatingProfit() {
         val engine = PaperTradingEngine(config)
         assertTrue(engine.open("L1", "XAUUSD", PositionSide.LONG, BigDecimal.ONE, quote, 1).accepted)

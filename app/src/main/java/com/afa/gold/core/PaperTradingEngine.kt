@@ -239,7 +239,11 @@ class PaperTradingEngine(
             val valuation = quote?.let {
                 profitCalculator.calculate(position, it, config.contractMultiplier)
             }
-            total + (valuation?.netProfitLoss ?: BigDecimal.ZERO)
+            val closingCosts = if (valuation != null) {
+                config.commissionPerLotPerSide.multiply(position.remainingVolume) +
+                    config.feesPerLotPerSide.multiply(position.remainingVolume)
+            } else BigDecimal.ZERO
+            total + (valuation?.netProfitLoss ?: BigDecimal.ZERO) - closingCosts
         }
         return PaperAccountSnapshot(
             balance = balance,
