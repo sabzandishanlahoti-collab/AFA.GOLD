@@ -102,3 +102,23 @@ class PaperAccountSnapshotStoreTest {
   try { PaperAccountSnapshotStore(f).load(); fail("invalid deal enum should fail safely") }
   catch(_:IOException) { }
  }
+
+ @Test fun saveRejectsHistoryDealWithoutPosition(){
+  val deal=TradeDeal("orphan","order","missing-position","XAUUSD",PositionSide.LONG,DealEntry.IN,
+   BigDecimal.ONE,BigDecimal("2000"),timestampMillis=1L)
+  val store=PaperAccountSnapshotStore(File(folder.root,"orphan-save.afa"))
+  try { store.save(PaperTradingSnapshot(BigDecimal("100"),PositionBook(),TradeHistory(listOf(deal)))); fail("orphan deal must be rejected") }
+  catch(_:IllegalArgumentException) { }
+  assertFalse(File(folder.root,"orphan-save.afa").exists())
+ }
+ @Test fun loadRejectsHistoryDealWithoutPosition(){
+  val f=File(folder.root,"orphan-load")
+  DataOutputStream(f.outputStream()).use { o ->
+   o.writeInt(0x41464150);o.writeInt(1);o.writeUTF("100");o.writeInt(0);o.writeInt(1)
+   o.writeUTF("orphan");o.writeBoolean(false);o.writeUTF("missing-position");o.writeUTF("XAUUSD")
+   o.writeUTF("LONG");o.writeUTF("IN");o.writeUTF("1");o.writeUTF("2000")
+   o.writeUTF("0");o.writeUTF("0");o.writeUTF("0");o.writeLong(1L);o.writeUTF("CLIENT")
+  }
+  try { PaperAccountSnapshotStore(f).load(); fail("orphan deal must fail") }
+  catch(_:IOException) { }
+ }
