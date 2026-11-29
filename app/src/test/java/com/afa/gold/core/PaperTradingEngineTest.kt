@@ -61,6 +61,39 @@ class PaperTradingEngineTest {
             engine.open("L1", "XAUUSD", PositionSide.LONG, BigDecimal.ONE, quote, 2).error)
     }
 
+    @Test fun closeAllClosesEveryPositionAndRecordsEachNetDeal() {
+        val engine = PaperTradingEngine(config)
+        assertTrue(engine.open("L1", "XAUUSD", PositionSide.LONG, BigDecimal.ONE, quote, 1).accepted)
+        assertTrue(engine.open("S1", "XAUUSD", PositionSide.SHORT, BigDecimal.ONE, quote, 2).accepted)
+
+        val result = engine.closeAll(
+            mapOf("XAUUSD" to PositionMarketQuote(BigDecimal("2001.00"), BigDecimal("2001.20"))),
+            3
+        )
+
+        assertTrue(result.accepted)
+        assertEquals(setOf("L1", "S1"), result.closedPositionIds.toSet())
+        assertTrue(result.state.book.openPositions.isEmpty())
+        assertEquals(4, result.state.history.all().size)
+        assertEquals(2, result.state.history.all().count { it.entry == DealEntry.OUT })
+    }
+
+    @Test fun closeAllRejectsMissingSymbolQuoteWithoutPartiallyClosingPositions() {
+        val engine = PaperTradingEngine(config)
+        assertTrue(engine.open("L1", "XAUUSD", PositionSide.LONG, BigDecimal.ONE, quote, 1).accepted)
+        assertTrue(engine.open("S1", "EURUSD", PositionSide.SHORT, BigDecimal.ONE, quote, 2).accepted)
+
+        val result = engine.closeAll(
+            mapOf("XAUUSD" to PositionMarketQuote(BigDecimal("2001.00"), BigDecimal("2001.20"))),
+            3
+        )
+
+        assertFalse(result.accepted)
+        assertEquals(PaperTradingError.INVALID_QUOTE, result.error)
+        assertEquals(setOf("L1", "S1"), result.state.book.openPositions.map { it.id }.toSet())
+        assertEquals(2, result.state.history.all().size)
+    }
+
     @Test fun missingQuoteDoesNotInventFloatingProfit() {
         val engine = PaperTradingEngine(config)
         assertTrue(engine.open("L1", "XAUUSD", PositionSide.LONG, BigDecimal.ONE, quote, 1).accepted)

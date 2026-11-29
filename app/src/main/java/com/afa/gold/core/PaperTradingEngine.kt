@@ -47,6 +47,13 @@ data class PaperTradingResult(
     val state: PaperTradingSnapshot
 )
 
+data class PaperTradingCloseAllResult(
+    val accepted: Boolean,
+    val closedPositionIds: List<String>,
+    val error: PaperTradingError? = null,
+    val state: PaperTradingSnapshot
+)
+
 data class PaperTradingSnapshot(
     val balance: BigDecimal,
     val book: PositionBook,
@@ -171,6 +178,44 @@ class PaperTradingEngine(
         deals = deals.append(deal)
         balance += closed.netProfitLoss
         return result()
+    }
+
+    /**
+     * Closes every open paper position using a verified quote for its own symbol.
+     * Quotes are prevalidated before any position is changed, preventing a
+     * missing/stale-symbol quote from silently producing a partial close-all.
+     */
+    @Synchronized
+    fun closeAll(
+        quoteBySymbol: Map<String, PositionMarketQuote>,
+        timestampMillis: Long
+    ): PaperTradingCloseAllResult {
+        if (timestampMillis < 0) {
+            return PaperTradingCloseAllResult(false, emptyList(), PaperTradingError.INVALID_QUOTE, snapshot())
+        }
+        val open = book.openPositions
+        if (open.isEmpty()) return PaperTradingCloseAllResult(true, emptyList(), state = snapshot())
+
+        val quotes = open.associate { position ->
+            val symbol = position.symbol
+                ?: return PaperTradingCloseAllResult(false, emptyList(), PaperTradingError.INVALID_QUOTE, snapshot())
+            val quote = quoteBySymbol[symbol]
+                ?: return PaperTradingCloseAllResult(false, emptyList(), PaperTradingError.INVALID_QUOTE, snapshot())
+            if (!validQuote(quote)) {
+                return PaperTradingCloseAllResult(false, emptyList(), PaperTradingError.INVALID_QUOTE, snapshot())
+            }
+            position.id to quote
+        }
+
+        val closedIds = mutableListOf<String>()
+        for (position in open) {
+            val result = close(position.id, quotes.getValue(position.id), timestampMillis)
+            if (!result.accepted) {
+                return PaperTradingCloseAllResult(false, closedIds, result.error, snapshot())
+            }
+            closedIds += position.id
+        }
+        return PaperTradingCloseAllResult(true, closedIds, state = snapshot())
     }
 
     @Synchronized
