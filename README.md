@@ -7,11 +7,12 @@ Independent Android XAUUSD terminal foundation with a dark gold/copper dashboard
 - Market status panel for XAUUSD and Alpari bridge state
 - Six engine status modules: FLOW, LIQUIDITY, STRUCTURE, VOLATILITY, SNIPER, RISK
 - Account and risk status placeholders
-- Broker data interface and fail-closed validation guards
+- Broker data interface, fail-closed quote/account guards, and a validated market-data display pipeline
+- Market-data pipeline distinguishes disconnected, rejected, and validated quote states; it never fabricates prices
 - Unit tests run before the debug APK is packaged in CI
 
 ## Current limitations
-- The dashboard is a foundation UI. It does not display live prices or account values.
+- The dashboard is a foundation UI. It does not display live prices or account values until a verified broker feed is implemented.
 - No broker connection, signal generation, or order routing is implemented.
 - Live execution and order permission remain disabled.
 
@@ -19,7 +20,7 @@ Independent Android XAUUSD terminal foundation with a dark gold/copper dashboard
 Alpari account connectivity depends on the account/server and supported platform APIs. Validate the official connectivity path and demo-account behavior before implementing any bridge. Credentials must never be embedded in source code.
 
 ## Build and verification
-GitHub Actions runs `gradle testDebugUnitTest assembleDebug` and uploads the debug APK artifact when tests and compilation succeed.
+GitHub Actions runs `gradle testDebugUnitTest assembleDebug`, uploads the debug APK, and publishes unit-test XML reports when available.
 
 ## Safety
 This project is software scaffolding, not investment advice. A future live-trading path must require verified market data, validated account state, explicit risk controls, and user confirmation.
