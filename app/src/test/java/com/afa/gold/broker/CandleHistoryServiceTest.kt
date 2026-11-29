@@ -43,6 +43,41 @@ class CandleHistoryServiceTest {
     }
 
     @Test
+    fun rejectsUnsupportedTimeframeBeforeCallingSource() {
+        var called = false
+        val service = CandleHistoryService(CandleHistoryPort {
+            called = true
+            listOf(candle)
+        })
+        val result = runSuspend { service.load(request.copy(timeframe = "M2")) }
+        assertEquals(CandleHistoryState.Rejected(CandleRejection.INVALID_REQUEST), result)
+        assertTrue(!called)
+    }
+
+    @Test
+    fun rejectsHistoryLimitAboveHardCapBeforeCallingSource() {
+        var called = false
+        val service = CandleHistoryService(CandleHistoryPort {
+            called = true
+            listOf(candle)
+        })
+        val result = runSuspend {
+            service.load(request.copy(limit = CandleHistoryRequest.MAX_LIMIT + 1))
+        }
+        assertEquals(CandleHistoryState.Rejected(CandleRejection.INVALID_REQUEST), result)
+        assertTrue(!called)
+    }
+
+    @Test
+    fun acceptsCaseInsensitiveSupportedTimeframe() {
+        val service = CandleHistoryService(CandleHistoryPort { listOf(candle) })
+        assertEquals(
+            CandleHistoryState.Verified(listOf(candle)),
+            runSuspend { service.load(request.copy(timeframe = "m1")) }
+        )
+    }
+
+    @Test
     fun nullSourceHistoryRemainsDisconnected() {
         val service = CandleHistoryService(CandleHistoryPort { null })
         assertEquals(CandleHistoryState.Disconnected, runSuspend { service.load(request) })

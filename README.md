@@ -11,7 +11,7 @@ Independent Android XAUUSD terminal foundation with a dark gold/copper dashboard
 - Market-data pipeline distinguishes disconnected, rejected, and validated quote states; it never fabricates prices
 - OHLCV candle guard validates broker-supplied symbol, time range, finite positive OHLC prices, high/low consistency, and non-negative finite volume
 - Candle history pipeline publishes only structurally valid, chronological broker candles
-- CandleHistoryPort defines explicit XAUUSD history requests and an official broker/platform adapter contract
+- CandleHistoryPort defines explicit XAUUSD history requests, supported timeframes, and a hard 5,000-candle request cap
 - CandleHistoryService validates requests, preserves disconnected states, rejects invalid broker responses, and propagates coroutine cancellation
 - Broker history remains disconnected until a verified official adapter is implemented; no synthetic candles are generated
 - Unit tests run before the debug APK is packaged in CI

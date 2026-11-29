@@ -13,10 +13,18 @@ data class CandleHistoryRequest(
 ) {
     fun isValid(expectedSymbol: String = "XAUUSD"): Boolean =
         symbol.equals(expectedSymbol, ignoreCase = true) &&
-            timeframe.isNotBlank() &&
+            timeframe.uppercase() in SUPPORTED_TIMEFRAMES &&
             fromMillis > 0L &&
             toMillis > fromMillis &&
-            limit > 0
+            limit in 1..MAX_LIMIT
+
+    companion object {
+        /** Hard cap prevents a caller or adapter from requesting unbounded history. */
+        const val MAX_LIMIT = 5_000
+        private val SUPPORTED_TIMEFRAMES = setOf(
+            "M1", "M5", "M15", "M30", "H1", "H4", "D1", "W1", "MN1"
+        )
+    }
 }
 
 /**
