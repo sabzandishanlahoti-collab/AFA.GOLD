@@ -2,6 +2,7 @@ package com.afa.gold.core
 
 import java.io.*
 import java.math.BigDecimal
+import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 
