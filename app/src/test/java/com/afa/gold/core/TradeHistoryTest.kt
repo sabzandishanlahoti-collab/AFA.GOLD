@@ -6,6 +6,9 @@ import org.junit.Test
 
 class TradeHistoryTest {
     private fun n(value: String) = BigDecimal(value)
+    private fun assertDecimal(expected: String, actual: BigDecimal) {
+        assertEquals(0, n(expected).compareTo(actual))
+    }
     private fun deal(
         id: String,
         position: String = "P1",
@@ -25,13 +28,12 @@ class TradeHistoryTest {
     )
 
     @Test fun historyCalculatesNetAfterCommissionSwapAndFees() {
-        val history = TradeHistory(listOf(deal("D1", time = 10)))
-        val summary = history.summary()
-        assertEquals(n("10"), summary.grossProfitLoss)
-        assertEquals(n("1"), summary.commission)
-        assertEquals(n("0.5"), summary.swap)
-        assertEquals(n("0.5"), summary.fees)
-        assertEquals(n("9"), summary.netProfitLoss)
+        val summary = TradeHistory(listOf(deal("D1", time = 10))).summary()
+        assertDecimal("10", summary.grossProfitLoss)
+        assertDecimal("1", summary.commission)
+        assertDecimal("0.5", summary.swap)
+        assertDecimal("0.5", summary.fees)
+        assertDecimal("9", summary.netProfitLoss)
     }
 
     @Test fun historySortsNewestFirstAndFiltersBySymbolAndDate() {
@@ -53,7 +55,8 @@ class TradeHistoryTest {
         val summary = history.summary()
         assertEquals(1, summary.winningDeals)
         assertEquals(1, summary.losingDeals)
-        assertEquals(n("-3"), summary.netProfitLoss)
+        // WIN nets +9; LOSS nets -11; combined net is -2.
+        assertDecimal("-2", summary.netProfitLoss)
     }
 
     @Test(expected = IllegalArgumentException::class)
@@ -64,12 +67,15 @@ class TradeHistoryTest {
     @Test fun emptyHistoryReturnsZeroTotals() {
         val summary = TradeHistory().summary()
         assertEquals(0, summary.dealCount)
-        assertEquals(n("0"), summary.netProfitLoss)
+        assertDecimal("0", summary.netProfitLoss)
     }
 }
 
 class PortfolioProfitCalculatorTest {
     private fun n(value: String) = BigDecimal(value)
+    private fun assertDecimal(expected: String, actual: BigDecimal) {
+        assertEquals(0, n(expected).compareTo(actual))
+    }
     private fun position(id: String, side: PositionSide, entry: String) = Position(
         id = id, side = side, initialVolume = n("0.1"),
         remainingVolume = n("0.1"), entryPrice = n(entry),
@@ -87,9 +93,10 @@ class PortfolioProfitCalculatorTest {
             mapOf("XAUUSD" to n("100")),
             mapOf("LONG-1" to "XAUUSD", "SHORT-1" to "XAUUSD")
         )
-        assertEquals(n("40"), summary.grossProfitLoss)
-        assertEquals(n("2"), summary.costs)
-        assertEquals(n("38"), summary.netProfitLoss)
+        // Long: (2005-2000)*0.1*100 = 50; short: (2010-2006)*0.1*100 = 40.
+        assertDecimal("90", summary.grossProfitLoss)
+        assertDecimal("2", summary.costs)
+        assertDecimal("88", summary.netProfitLoss)
         assertTrue(summary.rejectedPositionIds.isEmpty())
     }
 
@@ -99,6 +106,6 @@ class PortfolioProfitCalculatorTest {
             emptyMap(), emptyMap(), mapOf("P1" to "XAUUSD")
         )
         assertEquals(listOf("P1"), summary.rejectedPositionIds)
-        assertEquals(n("0"), summary.netProfitLoss)
+        assertDecimal("0", summary.netProfitLoss)
     }
 }
