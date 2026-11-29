@@ -1,8 +1,8 @@
 package com.afa.gold.broker
 
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -27,19 +27,32 @@ class TickCandleChartController(
     private val ownerScope = scope
     private var subscriptionJob: Job? = null
 
-    /** Starts one subscription; repeated calls while active reuse the same job. */
+    /**
+     * Starts one subscription. A cancelled subscription remains the owner until
+     * its finally block has published Disconnected and the job has completed.
+     */
     @Synchronized
     fun start(): Job {
-        subscriptionJob?.takeIf { it.isActive }?.let { return it }
-        return ownerScope.launch {
+        subscriptionJob?.let { current ->
+            if (!current.isCompleted) return current
+        }
+
+        val job = ownerScope.launch(start = CoroutineStart.LAZY) {
             session.collect { snapshot -> mutableSnapshots.value = snapshot }
-        }.also { subscriptionJob = it }
+        }
+        subscriptionJob = job
+        job.invokeOnCompletion {
+            synchronized(this) {
+                if (subscriptionJob === job) subscriptionJob = null
+            }
+        }
+        job.start()
+        return job
     }
 
-    /** Cancels the broker subscription. The session publishes Disconnected in finally. */
+    /** Cancels the active broker subscription; completed candle history is retained. */
     @Synchronized
     fun stop() {
         subscriptionJob?.cancel()
-        subscriptionJob = null
     }
 }
