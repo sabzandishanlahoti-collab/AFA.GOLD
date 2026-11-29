@@ -87,4 +87,43 @@ class PositionBookTest {
         )
         assertEquals(PositionBookError.MAX_AGGREGATE_VOLUME_EXCEEDED, rejected.error)
     }
+
+    @Test fun multipleLongAndShortPositionsRemainIndependentAndCloseOneAtATime() {
+        var book = PositionBook()
+        book = book.execute(open("L1", PositionSide.LONG, "0.10"), AccountMode.HEDGING).book
+        book = book.execute(open("L2", PositionSide.LONG, "0.20"), AccountMode.HEDGING).book
+        book = book.execute(open("S1", PositionSide.SHORT, "0.15"), AccountMode.HEDGING).book
+        book = book.execute(open("S2", PositionSide.SHORT, "0.05"), AccountMode.HEDGING).book
+
+        assertEquals(4, book.openPositions.size)
+
+        val closeFirstShort = book.execute(
+            PositionCommand(TradeOperation.CLOSE_POSITION, positionId = "S1"),
+            AccountMode.HEDGING
+        )
+        assertTrue(closeFirstShort.accepted)
+        assertEquals(
+            setOf("L1", "L2", "S2"),
+            closeFirstShort.book.openPositions.map { it.id }.toSet()
+        )
+        assertEquals(
+            PositionStatus.OPEN,
+            closeFirstShort.book.positions.first { it.id == "S2" }.status
+        )
+    }
+
+    @Test fun openPositionLimitRejectsNewPositionWithoutChangingExistingOnes() {
+        val first = PositionBook().execute(
+            open("L1", PositionSide.LONG),
+            AccountMode.HEDGING,
+            maxOpenPositions = 1
+        )
+        val rejected = first.book.execute(
+            open("L2", PositionSide.LONG),
+            AccountMode.HEDGING,
+            maxOpenPositions = 1
+        )
+        assertEquals(PositionBookError.MAX_OPEN_POSITIONS_REACHED, rejected.error)
+        assertEquals(listOf("L1"), rejected.book.openPositions.map { it.id })
+    }
 }
