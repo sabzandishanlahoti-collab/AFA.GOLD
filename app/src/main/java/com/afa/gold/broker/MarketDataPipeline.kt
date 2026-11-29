@@ -1,0 +1,53 @@
+package com.afa.gold.broker
+
+/**
+ * Converts an optional broker quote into an honest UI state.
+ * No prices are invented: a live state is emitted only after MarketDataGuard accepts the quote.
+ */
+sealed interface MarketDataState {
+    data object Disconnected : MarketDataState
+
+    data class Rejected(
+        val reason: QuoteRejection
+    ) : MarketDataState
+
+    data class Live(
+        val symbol: String,
+        val bid: Double,
+        val ask: Double,
+        val spread: Double,
+        val ageMillis: Long
+    ) : MarketDataState
+}
+
+class MarketDataPipeline(
+    private val guard: MarketDataGuard = MarketDataGuard(),
+    private val expectedSymbol: String = "XAUUSD"
+) {
+    fun evaluate(quote: Quote?, nowMillis: Long): MarketDataState {
+        if (quote == null) return MarketDataState.Disconnected
+
+        val check = guard.validate(
+            quote = quote,
+            expectedSymbol = expectedSymbol,
+            nowMillis = nowMillis
+        )
+        if (!check.accepted) {
+            return MarketDataState.Rejected(check.rejection)
+        }
+
+        val age = if (quote.timestampMillis > nowMillis) {
+            0L
+        } else {
+            nowMillis - quote.timestampMillis
+        }
+
+        return MarketDataState.Live(
+            symbol = quote.symbol,
+            bid = quote.bid,
+            ask = quote.ask,
+            spread = check.spread ?: return MarketDataState.Rejected(QuoteRejection.INVALID_PRICE),
+            ageMillis = age
+        )
+    }
+}
