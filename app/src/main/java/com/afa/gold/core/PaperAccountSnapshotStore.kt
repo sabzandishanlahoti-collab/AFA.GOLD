@@ -32,7 +32,8 @@ class PaperAccountSnapshotStore(private val file: File) {
     }
     fun save(snapshot:PaperTradingSnapshot)=synchronized(lock){
         require(snapshot.balance>BigDecimal.ZERO); require(snapshot.book.positions.size<=MAX_POSITIONS)
-        require(snapshot.history.all().size<=MAX_DEALS); require(snapshot.book.positions.map{it.id}.toSet().size==snapshot.book.positions.size)\n        require(snapshot.history.all().all{it.dealId.isNotBlank()}); require(snapshot.history.all().map{it.dealId}.toSet().size==snapshot.history.all().size)
+        require(snapshot.history.all().size<=MAX_DEALS); require(snapshot.book.positions.map{it.id}.toSet().size==snapshot.book.positions.size)
+        require(snapshot.history.all().all{it.dealId.isNotBlank()}); require(snapshot.history.all().map{it.dealId}.toSet().size==snapshot.history.all().size)
         val parent=file.absoluteFile.parentFile?:throw IOException("Missing directory")
         if(!parent.exists()&&!parent.mkdirs())throw IOException("Cannot create directory")
         val tmp=File(parent,file.name+".tmp")
