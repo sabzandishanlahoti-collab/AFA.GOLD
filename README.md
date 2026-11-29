@@ -34,7 +34,7 @@ Independent Android XAUUSD terminal foundation with a dark gold/copper dashboard
 Alpari account connectivity depends on the account/server and supported platform APIs. Validate the official connectivity path and demo-account behavior before implementing any bridge. A future history adapter must preserve broker-provided OHLCV values and pass them through CandleHistoryService and CandleHistoryPipeline before display. A future tick adapter must forward original broker tick events with their source price basis and pass them to TickCandleBuilder. Credentials must never be embedded in source code.
 
 ## Build and verification
-GitHub Actions runs `gradle testDebugUnitTest assembleDebug`, uploads the debug APK, and publishes unit-test XML reports when available.
+GitHub Actions currently runs server dependency resolution, Go static analysis and race-enabled tests, and Android `gradle testDebugUnitTest`. It uploads unit-test XML reports when available. It does **not** currently run `assembleDebug` or upload an APK artifact.
 
 ## Safety
 This project is software scaffolding, not investment advice. A future live-trading path must require verified market data, validated account state, explicit risk controls, and user confirmation.
