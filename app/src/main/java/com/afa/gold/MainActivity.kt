@@ -233,6 +233,13 @@ fun AfaGoldScreen(
                     }
                     "TRADE" -> {
                         AccountPanel(accountMetrics, floatingProfit, brokerSnapshot?.account)
+                        PaperOrderTicket(
+                            engine = paperTradingEngine,
+                            quote = paperQuote,
+                            marketSymbol = (displayedMarketState as? MarketDataState.Live)?.symbol,
+                            onSnapshot = { paperSnapshot = it },
+                            onStatus = { paperActionStatus = it }
+                        )
                         OpenPositionsPanel(
                             activePositionBook,
                             floatingProfit,
@@ -491,6 +498,120 @@ private fun AccountPanel(
                 )
             }
             StatusLine("ORDER PERMISSION", "NOT AVAILABLE", Color(0xFFE07A63))
+        }
+    }
+}
+
+@Composable
+private fun PaperOrderTicket(
+    engine: PaperTradingEngine?,
+    quote: PositionMarketQuote?,
+    marketSymbol: String?,
+    onSnapshot: (com.afa.gold.core.PaperTradingSnapshot) -> Unit,
+    onStatus: (String) -> Unit
+) {
+    val spec = engine?.instrumentSpec
+    var volumeText by remember(engine, spec) {
+        mutableStateOf(spec?.volumeMinimum?.stripTrailingZeros()?.toPlainString() ?: "")
+    }
+    val volume = runCatching { BigDecimal(volumeText.trim()) }.getOrNull()
+    val symbolMatches = spec != null && marketSymbol != null &&
+        spec.symbol.equals(marketSymbol, ignoreCase = true)
+    val canTrade = engine != null && spec != null && quote != null &&
+        symbolMatches && volume != null && spec.acceptsVolume(volume)
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(containerColor = Panel)
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(9.dp)
+        ) {
+            SectionHeading("PAPER ORDER TICKET", spec?.symbol ?: "INSTRUMENT NOT CONFIGURED")
+            Text(
+                when {
+                    engine == null -> "PAPER ENGINE NOT CONNECTED"
+                    spec == null -> "BROKER INSTRUMENT METADATA REQUIRED"
+                    quote == null -> "WAITING FOR A FRESH VERIFIED BID / ASK"
+                    !symbolMatches -> "MARKET SYMBOL DOES NOT MATCH INSTRUMENT SPEC"
+                    else -> "SIMULATED ORDERS ONLY • NO BROKER ROUTING"
+                },
+                color = Muted,
+                fontSize = 9.sp
+            )
+            OutlinedTextField(
+                value = volumeText,
+                onValueChange = { volumeText = it },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("VOLUME / LOTS") },
+                singleLine = true,
+                shape = RoundedCornerShape(10.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = Gold,
+                    unfocusedBorderColor = Copper,
+                    focusedTextColor = Color.White,
+                    unfocusedTextColor = Color.White,
+                    cursorColor = Gold
+                )
+            )
+            if (spec != null) {
+                Text(
+                    "MIN ${spec.volumeMinimum.toPlainString()}  •  MAX ${spec.volumeMaximum.toPlainString()}  •  STEP ${spec.volumeStep.toPlainString()}",
+                    color = Muted,
+                    fontSize = 9.sp
+                )
+            }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = {
+                        val activeEngine = engine ?: return@Button
+                        val activeQuote = quote ?: return@Button
+                        val activeSymbol = marketSymbol ?: return@Button
+                        val activeVolume = volume ?: return@Button
+                        val id = "PAPER-LONG-${System.currentTimeMillis()}"
+                        val result = activeEngine.open(
+                            id, activeSymbol, PositionSide.LONG, activeVolume, activeQuote,
+                            System.currentTimeMillis()
+                        )
+                        onSnapshot(result.state)
+                        onStatus(if (result.accepted) "PAPER BUY ACCEPTED • $id"
+                            else "PAPER BUY REJECTED • ${result.error}")
+                    },
+                    enabled = canTrade,
+                    modifier = Modifier.weight(1f),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFF287A58),
+                        contentColor = Color.White,
+                        disabledContainerColor = Color(0xFF393D3A),
+                        disabledContentColor = Muted
+                    )
+                ) { Text("BUY / LONG") }
+                Button(
+                    onClick = {
+                        val activeEngine = engine ?: return@Button
+                        val activeQuote = quote ?: return@Button
+                        val activeSymbol = marketSymbol ?: return@Button
+                        val activeVolume = volume ?: return@Button
+                        val id = "PAPER-SHORT-${System.currentTimeMillis()}"
+                        val result = activeEngine.open(
+                            id, activeSymbol, PositionSide.SHORT, activeVolume, activeQuote,
+                            System.currentTimeMillis()
+                        )
+                        onSnapshot(result.state)
+                        onStatus(if (result.accepted) "PAPER SELL ACCEPTED • $id"
+                            else "PAPER SELL REJECTED • ${result.error}")
+                    },
+                    enabled = canTrade,
+                    modifier = Modifier.weight(1f),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFF9A4437),
+                        contentColor = Color.White,
+                        disabledContainerColor = Color(0xFF393331),
+                        disabledContentColor = Muted
+                    )
+                ) { Text("SELL / SHORT") }
+            }
         }
     }
 }
