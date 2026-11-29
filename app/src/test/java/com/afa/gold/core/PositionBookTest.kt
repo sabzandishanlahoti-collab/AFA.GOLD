@@ -29,6 +29,13 @@ class PositionBookTest {
         assertEquals(1, rejected.book.openPositions.size)
     }
 
+
+    @Test fun unknownAccountModeBlocksEvenTheFirstPosition() {
+        val result = PositionBook().execute(open("L1", PositionSide.LONG), AccountMode.UNKNOWN)
+        assertEquals(PositionBookError.HEDGING_NOT_VERIFIED, result.error)
+        assertTrue(result.book.openPositions.isEmpty())
+    }
+
     @Test fun nettingModeDoesNotPretendIndependentTicketsAreSupported() {
         val first = PositionBook().execute(open("L1", PositionSide.LONG), AccountMode.NETTING)
         val rejected = first.book.execute(open("L2", PositionSide.LONG), AccountMode.NETTING)
