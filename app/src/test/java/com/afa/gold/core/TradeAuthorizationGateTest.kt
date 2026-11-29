@@ -7,7 +7,7 @@ import org.junit.Test
 class TradeAuthorizationGateTest {
     private val gate = TradeAuthorizationGate()
     private val reports = EngineName.entries.map {
-        EngineReport(it, "${it.name} approved", true)
+        EngineReport(it, "${it.name} approved", true, EngineApproval.APPROVE)
     }
     private fun amount(value: String) = BigDecimal(value)
     private fun risk(
