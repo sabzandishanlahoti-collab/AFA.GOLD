@@ -203,6 +203,7 @@ fun AfaGoldScreen(
             }
 
             BrokerConnectionSettings()
+            TradingWorkspaceNav()
             Text(
                 "FOUNDATION BUILD  •  LIVE FEED OFF  •  ORDER ROUTING OFF",
                 color = Muted,
@@ -587,6 +588,61 @@ private fun StatusLine(label: String, value: String, valueColor: Color) {
             color = valueColor,
             fontSize = 11.sp,
             fontWeight = FontWeight.SemiBold
+        )
+    }
+}
+
+
+@Composable
+private fun TradingWorkspaceNav() {
+    var selected by remember { mutableStateOf("CHART") }
+    val tabs = listOf("CHART", "TRADE", "HISTORY", "ACCOUNT")
+    Column(
+        modifier = Modifier.fillMaxWidth()
+            .background(Color(0xFF171A1D), RoundedCornerShape(12.dp))
+            .padding(vertical = 8.dp, horizontal = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            tabs.forEach { tab ->
+                val active = selected == tab
+                TextButton(
+                    onClick = { selected = tab },
+                    colors = ButtonDefaults.textButtonColors(
+                        contentColor = if (active) Gold else Muted
+                    )
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            when (tab) {
+                                "CHART" -> "⌁"
+                                "TRADE" -> "⇄"
+                                "HISTORY" -> "◷"
+                                else -> "◉"
+                            },
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(tab, fontSize = 9.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Normal)
+                    }
+                }
+            }
+        }
+        Text(
+            when (selected) {
+                "CHART" -> "MARKET CHART WORKSPACE"
+                "TRADE" -> "OPEN POSITIONS & ORDER CONTROLS"
+                "HISTORY" -> "CLOSED DEALS & PERFORMANCE JOURNAL"
+                else -> "ACCOUNT BALANCE, EQUITY & MARGIN"
+            },
+            modifier = Modifier.fillMaxWidth(),
+            color = Muted,
+            fontSize = 9.sp,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center
         )
     }
 }
