@@ -86,7 +86,7 @@ class PaperTradingInstrumentIntegrationTest {
         )
         assertTrue("Approved signal must open a paper position", opened.accepted)
         assertEquals(1, opened.snapshot.book.openPositions.size)
-        assertEquals(1, opened.snapshot.history.deals.size)
+        assertEquals(1, opened.snapshot.history.all().size)
 
         val protected = engine.processProtection(
             quoteBySymbol = mapOf(
@@ -97,8 +97,8 @@ class PaperTradingInstrumentIntegrationTest {
         assertTrue("Valid stop-loss quote should be processed", protected.accepted)
         assertEquals(listOfNotNull(opened.positionId), protected.triggeredPositionIds)
         assertTrue(protected.state.book.openPositions.isEmpty())
-        assertEquals(2, protected.state.history.deals.size)
-        assertEquals(BigDecimal("9987.000"), protected.state.balance)
+        assertEquals(2, protected.state.history.all().size)
+        assertEquals(0, protected.state.balance.compareTo(BigDecimal("9987")) )
         assertTrue("Stop-loss must realize a net loss",
             protected.state.history.summary().netProfitLoss < BigDecimal.ZERO)
     }
