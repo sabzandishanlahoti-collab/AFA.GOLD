@@ -19,7 +19,9 @@ func TestActivationHTTPRejectsMalformedBodyAndWrongMethod(t *testing.T) {
 }
 
 func TestActivationHTTPRateLimit(t *testing.T) {
-	h:=NewActivationHTTPHandler(nil,make([]byte,32))
+	handler:=NewActivationHTTPHandler(nil,make([]byte,32))
+	h,ok:=handler.(*activationHTTP)
+	if !ok { t.Fatal("unexpected activation handler type") }
 	h.now=func()time.Time{return time.Unix(1000,0)}
 	for i:=0;i<12;i++ {
 		w:=httptest.NewRecorder()
