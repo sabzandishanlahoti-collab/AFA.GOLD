@@ -1,5 +1,6 @@
 package com.afa.gold.core
 import java.io.File
+import java.io.DataOutputStream
 import java.io.IOException
 import java.math.BigDecimal
 import org.junit.Assert.*
