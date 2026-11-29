@@ -9,11 +9,15 @@ data class EngineReport(
     val isValid: Boolean = false
 )
 
+/**
+ * Fail-closed gate only. REVIEW_REQUIRED is not a trade signal
+ * and must never be interpreted as permission to place an order.
+ */
 class DecisionCore {
     fun evaluate(reports: List<EngineReport>): Decision {
-        // Foundation phase: no signal aggregation or order action yet.
-        // Fail closed until validation, data freshness and risk controls are implemented.
-        if (reports.size != EngineName.entries.size) return Decision.WAIT
+        val expected = EngineName.entries.toSet()
+        if (reports.size != expected.size) return Decision.WAIT
+        if (reports.map { it.engine }.toSet() != expected) return Decision.WAIT
         if (reports.any { !it.isValid || it.summary.isBlank() }) return Decision.WAIT
         return Decision.REVIEW_REQUIRED
     }
