@@ -159,9 +159,8 @@ fun AfaGoldScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .background(Background)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 12.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -178,37 +177,42 @@ fun AfaGoldScreen(
                 }
             }
 
-            when (selectedWorkspace) {
-                "CHART" -> {
-                    ChartPanel(displayedMarketState, displayedTickSnapshot)
-                    StatusPanel(displayedMarketState, brokerSnapshot)
-                }
-                "TRADE" -> {
-                    AccountPanel(accountMetrics, floatingProfit, brokerSnapshot?.account)
-                    OpenPositionsPanel(positionBook, floatingProfit, brokerSnapshot?.positions)
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SectionHeading("AFA ENGINE DESK", "6 CORE MODULES")
-                        val engines = listOf("FLOW", "LIQUIDITY", "STRUCTURE", "VOLATILITY", "SNIPER", "RISK")
-                        engines.chunked(2).forEach { pair ->
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                pair.forEach { engine -> EngineCard(engine, Modifier.weight(1f)) }
+            Column(
+                modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                when (selectedWorkspace) {
+                    "CHART" -> {
+                        ChartPanel(displayedMarketState, displayedTickSnapshot)
+                        StatusPanel(displayedMarketState, brokerSnapshot)
+                    }
+                    "TRADE" -> {
+                        AccountPanel(accountMetrics, floatingProfit, brokerSnapshot?.account)
+                        OpenPositionsPanel(positionBook, floatingProfit, brokerSnapshot?.positions)
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            SectionHeading("AFA ENGINE DESK", "6 CORE MODULES")
+                            val engines = listOf("FLOW", "LIQUIDITY", "STRUCTURE", "VOLATILITY", "SNIPER", "RISK")
+                            engines.chunked(2).forEach { pair ->
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    pair.forEach { engine -> EngineCard(engine, Modifier.weight(1f)) }
+                                }
                             }
                         }
                     }
-                }
-                "HISTORY" -> TradeHistoryPanel(historyLoad.getOrNull(), historyLoad.exceptionOrNull())
-                "ACCOUNT" -> {
-                    StatusPanel(displayedMarketState, brokerSnapshot)
-                    AccountPanel(accountMetrics, floatingProfit, brokerSnapshot?.account)
-                    BrokerConnectionSettings()
+                    "HISTORY" -> TradeHistoryPanel(historyLoad.getOrNull(), historyLoad.exceptionOrNull())
+                    "ACCOUNT" -> {
+                        StatusPanel(displayedMarketState, brokerSnapshot)
+                        AccountPanel(accountMetrics, floatingProfit, brokerSnapshot?.account)
+                        BrokerConnectionSettings()
+                    }
                 }
             }
             TradingWorkspaceNav(selectedWorkspace) { selectedWorkspace = it }
             Text(
                 "FOUNDATION BUILD  •  LIVE FEED OFF  •  ORDER ROUTING OFF",
                 color = Muted,
-                fontSize = 10.sp,
-                letterSpacing = 0.6.sp,
+                fontSize = 9.sp,
+                letterSpacing = 0.5.sp,
                 modifier = Modifier.fillMaxWidth(),
             )
         }
