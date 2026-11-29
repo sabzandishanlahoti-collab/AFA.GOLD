@@ -47,7 +47,7 @@ class TradeAuthorizationGate(
         risk: RiskApproval,
         positionBook: PositionBook
     ): TradeAuthorizationResult {
-        if (decisionCore.evaluate(reports) != Decision.REVIEW_REQUIRED) {
+        if (decisionCore.evaluate(reports) != Decision.APPROVED_FOR_RISK_CHECK) {
             return reject(AuthorizationRejection.ENGINE_REVIEW_FAILED)
         }
         if (!risk.approved ||
