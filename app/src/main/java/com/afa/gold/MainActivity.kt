@@ -146,7 +146,7 @@ private fun BrokerConnectionSettings() {
 
 
 @Composable
-private fun ReadOnlyBridgeSettingsPanel() {
+private fun ReadOnlyBridgeSettingsPanel(onConfigurationChanged: () -> Unit) {
     val context = LocalContext.current
     val store = remember(context) { com.afa.gold.broker.ReadOnlyBridgeConfigStore(context) }
     val savedConfig = remember(store) { runCatching { store.load() }.getOrNull() }
@@ -170,6 +170,7 @@ private fun ReadOnlyBridgeSettingsPanel() {
                 else {
                     runCatching { store.save(config) }.onSuccess {
                         busy=true; status="TESTING READ-ONLY QUOTE…"
+                        onConfigurationChanged()
                         scope.launch {
                             val result=runCatching { com.afa.gold.broker.ReadOnlyHttpQuoteBridge(config.endpoint,config.token,config.symbol).quote() }
                             status=when(val state=result.getOrElse { MarketDataState.Disconnected }) {
@@ -183,7 +184,7 @@ private fun ReadOnlyBridgeSettingsPanel() {
                 }
             }, colors=ButtonDefaults.buttonColors(containerColor=Gold,contentColor=Background)) { Text(if(busy) "TESTING…" else "SAVE & TEST QUOTE") }
             OutlinedButton(modifier=Modifier.fillMaxWidth(), onClick={
-                runCatching { store.clear() }.onSuccess { endpoint=""; token=""; symbol="XAUUSD"; status="CONFIGURATION CLEARED" }.onFailure { status=it.message ?: "CLEAR FAILED" }
+                runCatching { store.clear() }.onSuccess { endpoint=""; token=""; symbol="XAUUSD"; status="CONFIGURATION CLEARED"; onConfigurationChanged() }.onFailure { status=it.message ?: "CLEAR FAILED" }
             }) { Text("CLEAR SAVED BRIDGE") }
             Text(status, color=if(status.startsWith("QUOTE ACCEPTED")) Gold else Muted, fontSize=10.sp)
             Text("This test does not feed trading signals, execute orders, or claim a persistent live connection.", color=Muted, fontSize=9.sp)
@@ -212,7 +213,19 @@ fun AfaGoldScreen(
     val displayedTickSnapshot by snapshotSource.collectAsState(initial = tickCandleSnapshot)
     val brokerSnapshotFlow: Flow<BrokerReadOnlySnapshot?> = brokerReadOnlySnapshots ?: remember { flowOf(null) }
     val brokerSnapshot by brokerSnapshotFlow.collectAsState(initial = null)
-    val rawMarketState = brokerSnapshot?.market ?: marketDataState
+    val context = LocalContext.current
+    val bridgeConfigStore = remember(context) { com.afa.gold.broker.ReadOnlyBridgeConfigStore(context) }
+    var bridgeMarketState by remember { mutableStateOf<MarketDataState?>(null) }
+    var bridgeConfigRevision by remember { mutableStateOf(0) }
+    val bridgeConfig = remember(bridgeConfigStore, bridgeConfigRevision) { runCatching { bridgeConfigStore.load() }.getOrNull() }
+    LaunchedEffect(bridgeConfig) {
+        bridgeMarketState = MarketDataState.Disconnected
+        if (bridgeConfig != null) {
+            val source = com.afa.gold.broker.ReadOnlyHttpQuoteBridge(bridgeConfig.endpoint, bridgeConfig.token, bridgeConfig.symbol)
+            com.afa.gold.broker.ReadOnlyQuotePollingSession(source, 1_000L).collect { state -> bridgeMarketState = state }
+        }
+    }
+    val rawMarketState = brokerSnapshot?.market ?: bridgeMarketState ?: marketDataState
     var analysisNowMillis by remember { mutableStateOf(System.currentTimeMillis()) }
     val marketDataPipeline = remember { com.afa.gold.broker.MarketDataPipeline() }
     val displayedMarketState = remember(rawMarketState, analysisNowMillis) {
@@ -487,7 +500,7 @@ fun AfaGoldScreen(
                         )
                         PaperAccountRecoveryPanel(paperSnapshot)
                         BrokerConnectionSettings()
-                        ReadOnlyBridgeSettingsPanel()
+                        ReadOnlyBridgeSettingsPanel(onConfigurationChanged = { bridgeConfigRevision++ })
                     }
                 }
             }
