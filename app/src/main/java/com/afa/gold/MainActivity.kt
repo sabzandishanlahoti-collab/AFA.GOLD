@@ -1,5 +1,6 @@
 package com.afa.gold
 
+import java.util.UUID
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -611,7 +612,7 @@ private fun PaperOrderTicket(
                         val activeQuote = quote ?: return@Button
                         val activeSymbol = marketSymbol ?: return@Button
                         val activeVolume = volume ?: return@Button
-                        val id = "PAPER-LONG-${System.currentTimeMillis()}"
+                        val id = "PAPER-LONG-${UUID.randomUUID()}"
                         val result = activeEngine.open(
                             id, activeSymbol, PositionSide.LONG, activeVolume, activeQuote,
                             System.currentTimeMillis()
@@ -635,7 +636,7 @@ private fun PaperOrderTicket(
                         val activeQuote = quote ?: return@Button
                         val activeSymbol = marketSymbol ?: return@Button
                         val activeVolume = volume ?: return@Button
-                        val id = "PAPER-SHORT-${System.currentTimeMillis()}"
+                        val id = "PAPER-SHORT-${UUID.randomUUID()}"
                         val result = activeEngine.open(
                             id, activeSymbol, PositionSide.SHORT, activeVolume, activeQuote,
                             System.currentTimeMillis()
