@@ -1,6 +1,7 @@
 package com.afa.gold.core
 
 import java.math.BigDecimal
+import java.math.RoundingMode
 
 enum class PositionSide { LONG, SHORT }
 enum class AccountMode { UNKNOWN, NETTING, HEDGING }
@@ -13,6 +14,7 @@ data class Position(
     val initialVolume: BigDecimal,
     val remainingVolume: BigDecimal,
     val entryPrice: BigDecimal,
+    // Unallocated opening commission/fees for the remaining volume.
     val costs: BigDecimal = BigDecimal.ZERO,
     val stopLoss: BigDecimal? = null,
     val takeProfit: BigDecimal? = null,
@@ -152,10 +154,16 @@ data class PositionBook(val positions: List<Position> = emptyList()) {
         if (current.side != expectedSide) return reject(PositionBookError.SIDE_MISMATCH)
         if (amount > current.remainingVolume) return reject(PositionBookError.INVALID_REDUCTION_VOLUME)
         val remaining = current.remainingVolume - amount
+        val allocatedEntryCosts = if (remaining.compareTo(BigDecimal.ZERO) == 0) {
+            current.costs
+        } else {
+            current.costs.multiply(amount).divide(current.remainingVolume, 18, RoundingMode.HALF_UP)
+        }
         val updated = current.copy(
             remainingVolume = remaining,
+            costs = current.costs - allocatedEntryCosts,
             status = if (remaining.compareTo(BigDecimal.ZERO) == 0) PositionStatus.CLOSED else PositionStatus.OPEN,
-            netProfitLoss = current.netProfitLoss + command.realizedProfitLoss
+            netProfitLoss = current.netProfitLoss + command.realizedProfitLoss - allocatedEntryCosts
         )
         return replace(index, updated, id)
     }
@@ -165,7 +173,16 @@ data class PositionBook(val positions: List<Position> = emptyList()) {
         val index = positions.indexOfFirst { it.id == id && it.status == PositionStatus.OPEN }
         if (index < 0) return reject(PositionBookError.POSITION_NOT_FOUND)
         val current = positions[index]
-        return replace(index, current.copy(remainingVolume = BigDecimal.ZERO, status = PositionStatus.CLOSED, netProfitLoss = current.netProfitLoss + command.realizedProfitLoss), id)
+        return replace(
+            index,
+            current.copy(
+                remainingVolume = BigDecimal.ZERO,
+                costs = BigDecimal.ZERO,
+                status = PositionStatus.CLOSED,
+                netProfitLoss = current.netProfitLoss + command.realizedProfitLoss - current.costs
+            ),
+            id
+        )
     }
 
     private fun closeAll(): PositionBookResult {

@@ -75,6 +75,41 @@ class PositionBookTest {
         assertTrue(repeated.affectedPositionIds.isEmpty())
     }
 
+    @Test fun openingCostsAreAllocatedProportionallyAcrossPartialExits() {
+        val opened = PositionBook().execute(
+            open("L1", PositionSide.LONG, "0.20").copy(costs = amount("0.10")),
+            AccountMode.HEDGING
+        ).book
+        val first = opened.execute(
+            PositionCommand(TradeOperation.REDUCE_LONG, positionId = "L1", volume = amount("0.05"), realizedProfitLoss = amount("5.00")),
+            AccountMode.HEDGING
+        )
+        val afterFirst = first.book.openPositions.single()
+        assertEquals(0, amount("0.075").compareTo(afterFirst.costs))
+        assertEquals(0, amount("4.975").compareTo(afterFirst.netProfitLoss))
+        val second = first.book.execute(
+            PositionCommand(TradeOperation.REDUCE_LONG, positionId = "L1", volume = amount("0.05"), realizedProfitLoss = amount("5.00")),
+            AccountMode.HEDGING
+        )
+        assertEquals(0, amount("0.05").compareTo(second.book.openPositions.single().costs))
+        assertEquals(0, amount("9.95").compareTo(second.book.openPositions.single().netProfitLoss))
+    }
+
+    @Test fun finalCloseAllocatesAllRemainingOpeningCosts() {
+        val opened = PositionBook().execute(
+            open("L1", PositionSide.LONG).copy(costs = amount("0.10")),
+            AccountMode.HEDGING
+        ).book
+        val closed = opened.execute(
+            PositionCommand(TradeOperation.CLOSE_POSITION, positionId = "L1", realizedProfitLoss = amount("2.90")),
+            AccountMode.HEDGING
+        )
+        val position = closed.book.positions.single()
+        assertEquals(PositionStatus.CLOSED, position.status)
+        assertEquals(0, BigDecimal.ZERO.compareTo(position.costs))
+        assertEquals(0, amount("2.80").compareTo(position.netProfitLoss))
+    }
+
     @Test fun reducingBeyondRemainingVolumeIsRejectedWithoutMutation() {
         val initial = PositionBook().execute(open("L1", PositionSide.LONG), AccountMode.HEDGING).book
         val rejected = initial.execute(

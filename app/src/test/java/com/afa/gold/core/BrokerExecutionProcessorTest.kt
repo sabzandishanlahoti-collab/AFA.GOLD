@@ -55,7 +55,8 @@ class BrokerExecutionProcessorTest {
         )
         assertTrue(reduced.accepted)
         assertEquals(amount("0.15"), reduced.book.openPositions.single().remainingVolume)
-        assertEquals(amount("4.90"), reduced.book.openPositions.single().netProfitLoss)
+        assertEquals(amount("4.875"), reduced.book.openPositions.single().netProfitLoss)
+        assertEquals(amount("0.075"), reduced.book.openPositions.single().costs)
     }
 
     @Test
@@ -74,7 +75,7 @@ class BrokerExecutionProcessorTest {
         assertTrue(first.accepted)
         assertEquals(BrokerExecutionError.DUPLICATE_EXECUTION, replay.error)
         assertEquals(amount("0.15"), replay.book.openPositions.single().remainingVolume)
-        assertEquals(amount("4.90"), replay.book.openPositions.single().netProfitLoss)
+        assertEquals(amount("4.875"), replay.book.openPositions.single().netProfitLoss)
     }
 
     @Test
@@ -104,7 +105,8 @@ class BrokerExecutionProcessorTest {
         )
         assertTrue(closed.accepted)
         assertTrue(closed.book.openPositions.isEmpty())
-        assertEquals(0, amount("2.90").compareTo(closed.book.positions.single().netProfitLoss))
+        assertEquals(0, amount("2.80").compareTo(closed.book.positions.single().netProfitLoss))
+        assertEquals(0, BigDecimal.ZERO.compareTo(closed.book.positions.single().costs))
     }
     @Test
     fun fullCloseRejectsPartialFillAndWrongSideWithoutMutatingBook() {
