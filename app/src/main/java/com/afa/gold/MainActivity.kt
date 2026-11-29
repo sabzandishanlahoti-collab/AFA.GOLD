@@ -40,6 +40,7 @@ import com.afa.gold.core.PositionBook
 import com.afa.gold.core.PortfolioProfitSummary
 import com.afa.gold.core.PaperTradingEngine
 import com.afa.gold.core.PositionMarketQuote
+import com.afa.gold.core.SignalEvaluation
 import java.io.File
 import java.math.BigDecimal
 import java.text.SimpleDateFormat
@@ -145,7 +146,8 @@ fun AfaGoldScreen(
     brokerReadOnlySnapshots: StateFlow<BrokerReadOnlySnapshot>? = null,
     onClosePosition: ((String) -> Unit)? = null,
     onCloseAllPositions: (() -> Unit)? = null,
-    paperTradingEngine: PaperTradingEngine? = null
+    paperTradingEngine: PaperTradingEngine? = null,
+    signalEvaluation: SignalEvaluation? = null
 ) {
     val fallbackSnapshotFlow: Flow<TickCandleChartSnapshot?> = remember(tickCandleSnapshot) {
         flowOf(tickCandleSnapshot)
@@ -243,7 +245,7 @@ fun AfaGoldScreen(
                         )
                     }
                     "SIGNALS" -> {
-                        SignalCenterPanel()
+                        SignalCenterPanel(signalEvaluation)
                         PaperOrderTicket(
                             engine = paperTradingEngine,
                             quote = paperQuote,
@@ -522,7 +524,7 @@ private fun PaperOrderTicket(
             modifier = Modifier.padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(9.dp)
         ) {
-            SectionHeading("PAPER ORDER TICKET", spec?.symbol ?: "INSTRUMENT NOT CONFIGURED")
+            SectionHeading("MANUAL PAPER ORDER", spec?.symbol ?: "INSTRUMENT NOT CONFIGURED")
             Text(
                 when {
                     engine == null -> "PAPER ENGINE NOT CONNECTED"
@@ -811,8 +813,10 @@ private fun TradeHistoryPanel(history: TradeHistory?, loadError: Throwable?) {
 }
 
 @Composable
-private fun SignalCenterPanel() {
+private fun SignalCenterPanel(evaluation: SignalEvaluation?) {
     val engines = listOf("FLOW", "LIQUIDITY", "STRUCTURE", "VOLATILITY", "SNIPER", "RISK")
+    val candidate = evaluation?.candidate
+    val isExpired = candidate != null && System.currentTimeMillis() >= candidate.expiresAtMillis
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
@@ -820,15 +824,35 @@ private fun SignalCenterPanel() {
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             SectionHeading("SIGNAL CENTER", "AUTO ANALYSIS")
-            StatusLine("SIGNAL ENGINE", "NOT CONNECTED", Color(0xFFE07A63))
-            StatusLine("CURRENT DIRECTION", "NO SIGNAL", Muted)
-            StatusLine("BUY SETUP", "WAITING FOR ENGINE", Muted)
-            StatusLine("SELL SETUP", "WAITING FOR ENGINE", Muted)
-            Text(
-                "Signals will appear only after verified market data and all required engine checks. No simulated BUY/SELL recommendation is shown.",
-                color = Muted,
-                fontSize = 10.sp
-            )
+            when {
+                evaluation == null -> {
+                    StatusLine("SIGNAL ENGINE", "NOT CONNECTED", Color(0xFFE07A63))
+                    StatusLine("CURRENT DIRECTION", "NO SIGNAL", Muted)
+                    Text("Waiting for strategy output and verified market data. No BUY/SELL signal is being invented.", color = Muted, fontSize = 10.sp)
+                }
+                evaluation.accepted && candidate != null && !isExpired -> {
+                    val isLong = candidate.side == PositionSide.LONG
+                    StatusLine("SIGNAL STATUS", "VALIDATED", Gold)
+                    StatusLine("DIRECTION", if (isLong) "BUY / LONG" else "SELL / SHORT", if (isLong) Color(0xFF48C78E) else Color(0xFFE07A63))
+                    StatusLine("SYMBOL", candidate.symbol, Color.White)
+                    StatusLine("ENTRY", candidate.entryPrice.toPlainString(), Color.White)
+                    StatusLine("STOP LOSS", candidate.stopLoss.toPlainString(), Color(0xFFE07A63))
+                    StatusLine("TAKE PROFIT", candidate.takeProfit.toPlainString(), Gold)
+                    StatusLine("REWARD / RISK", evaluation.rewardToRisk?.stripTrailingZeros()?.toPlainString() ?: "—", Gold)
+                    StatusLine("VALID FOR", "\${((candidate.expiresAtMillis - System.currentTimeMillis()).coerceAtLeast(0L) / 1000L)} SEC", Muted)
+                    Text(candidate.rationale, color = Muted, fontSize = 10.sp)
+                }
+                candidate != null && isExpired -> {
+                    StatusLine("SIGNAL STATUS", "EXPIRED", Color(0xFFE07A63))
+                    StatusLine("DIRECTION", candidate.side.name, Muted)
+                    Text("Expired signals cannot be used for a new paper order.", color = Muted, fontSize = 10.sp)
+                }
+                else -> {
+                    StatusLine("SIGNAL STATUS", "REJECTED", Color(0xFFE07A63))
+                    StatusLine("REASON", evaluation.rejection.name, Muted)
+                    Text("No trade recommendation is available for this cycle.", color = Muted, fontSize = 10.sp)
+                }
+            }
             HorizontalDivider(color = Copper.copy(alpha = 0.45f))
             SectionHeading("AFA DECISION DESK", "6 CORE MODULES")
             engines.chunked(2).forEach { pair ->
@@ -836,6 +860,7 @@ private fun SignalCenterPanel() {
                     pair.forEach { engine -> EngineCard(engine, Modifier.weight(1f)) }
                 }
             }
+            Text("Signal validation does not execute an order. Manual paper orders remain separate.", color = Muted, fontSize = 9.sp)
         }
     }
 }
