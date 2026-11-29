@@ -114,4 +114,53 @@ class TradeAuthorizationGateTest {
         gate.evaluate(reports, proposal(volume = "0.30"), risk(maxVolume = "0.20"), book)
         assertTrue(book.openPositions.isEmpty())
     }
+
+    @Test fun sizedAuthorizationUsesCalculatedVolumeAndRiskBudget() {
+        val sizing = VolumeSizingRequest(
+            riskBudget = amount("100"),
+            lossPerLotAtStop = amount("250"),
+            volumeStep = amount("0.01"),
+            minimumVolume = amount("0.01"),
+            maximumVolume = amount("1.00")
+        )
+        val result = gate.evaluateSized(
+            reports, PositionSide.LONG, "SIZED1", sizing,
+            risk(maxVolume = "0.20"), PositionBook()
+        )
+        assertTrue(result.authorized)
+        assertEquals(amount("0.20"), result.approvedVolume)
+    }
+
+    @Test fun sizedAuthorizationRejectsBudgetBelowMinimumVolume() {
+        val sizing = VolumeSizingRequest(
+            riskBudget = amount("1"),
+            lossPerLotAtStop = amount("250"),
+            volumeStep = amount("0.01"),
+            minimumVolume = amount("0.01"),
+            maximumVolume = amount("1.00")
+        )
+        val result = gate.evaluateSized(
+            reports, PositionSide.LONG, "SIZED2", sizing, risk(), PositionBook()
+        )
+        assertFalse(result.authorized)
+        assertEquals(AuthorizationRejection.VOLUME_SIZING_REJECTED, result.rejection)
+        assertEquals(VolumeSizingRejection.RISK_BUDGET_TOO_SMALL, result.sizingRejection)
+    }
+
+    @Test fun sizedAuthorizationCannotExceedRiskApprovalMaximum() {
+        val sizing = VolumeSizingRequest(
+            riskBudget = amount("1000"),
+            lossPerLotAtStop = amount("100"),
+            volumeStep = amount("0.01"),
+            minimumVolume = amount("0.01"),
+            maximumVolume = amount("2.00")
+        )
+        val result = gate.evaluateSized(
+            reports, PositionSide.SHORT, "SIZED3", sizing,
+            risk(maxVolume = "0.15"), PositionBook()
+        )
+        assertTrue(result.authorized)
+        assertEquals(amount("0.15"), result.approvedVolume)
+    }
+
 }
