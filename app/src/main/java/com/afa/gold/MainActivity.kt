@@ -453,7 +453,8 @@ fun AfaGoldScreen(
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = { bridgeRunning = true }, enabled = bridgeConfig != null && !bridgeRunning, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF16865B), contentColor = Color.White)) { Text("START", fontWeight = FontWeight.Bold) }
                 Button(onClick = { bridgeRunning = false }, enabled = bridgeRunning, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB84A42), contentColor = Color.White)) { Text("STOP", fontWeight = FontWeight.Bold) }
-                OutlinedButton(onClick = { selectedWorkspace = "TRADE" }, modifier = Modifier.weight(1f)) { Text("CLOSE / TRADE", fontSize = 10.sp) }
+                OutlinedButton(onClick = { selectedWorkspace = "TRADE" }, modifier = Modifier.weight(1f)) { Text("TRADE", fontSize = 10.sp) }
+                OutlinedButton(onClick = { selectedWorkspace = "HISTORY" }, modifier = Modifier.weight(1f)) { Text("HISTORY", fontSize = 10.sp) }
             }
 
             Column(
@@ -1282,7 +1283,7 @@ private fun StatusLine(label: String, value: String, valueColor: Color) {
 
 @Composable
 private fun TradingWorkspaceNav(selected: String, onSelect: (String) -> Unit) {
-    val tabs = listOf("CHART", "SIGNALS", "TRADE", "HISTORY", "ACCOUNT")
+    val tabs = listOf("CHART", "SIGNALS", "TRADE", "HISTORY", "SETTINGS")
     Column(
         modifier = Modifier.fillMaxWidth()
             .background(Color(0xFF171A1D), RoundedCornerShape(12.dp))
@@ -1297,7 +1298,7 @@ private fun TradingWorkspaceNav(selected: String, onSelect: (String) -> Unit) {
             tabs.forEach { tab ->
                 val active = selected == tab
                 TextButton(
-                    onClick = { onSelect(tab) },
+                    onClick = { onSelect(if (tab == "SETTINGS") "ACCOUNT" else tab) },
                     colors = ButtonDefaults.textButtonColors(
                         contentColor = if (active) Gold else Muted
                     )
@@ -1309,6 +1310,7 @@ private fun TradingWorkspaceNav(selected: String, onSelect: (String) -> Unit) {
                                 "SIGNALS" -> "⌁"
                                 "TRADE" -> "⇄"
                                 "HISTORY" -> "◷"
+                                "SETTINGS" -> "⚙"
                                 else -> "◉"
                             },
                             fontSize = 18.sp,
@@ -1325,7 +1327,7 @@ private fun TradingWorkspaceNav(selected: String, onSelect: (String) -> Unit) {
                 "SIGNALS" -> "AUTOMATED ANALYSIS & MANUAL SIGNAL ORDERS"
                 "TRADE" -> "OPEN POSITIONS & ACCOUNT STATUS"
                 "HISTORY" -> "CLOSED DEALS & PERFORMANCE JOURNAL"
-                else -> "ACCOUNT BALANCE, EQUITY & MARGIN"
+                else -> "SETTINGS • ACCOUNT & BROKER CONNECTION"
             },
             modifier = Modifier.fillMaxWidth(),
             color = Muted,
