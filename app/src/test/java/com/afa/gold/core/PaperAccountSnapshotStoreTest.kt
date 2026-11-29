@@ -42,4 +42,17 @@ class PaperAccountSnapshotStoreTest {
   assertEquals(0,afterClose.balance.compareTo(BigDecimal("10075.00")))
  }
 
+ @Test fun truncatedValidHeaderRejected(){
+  val f=File(folder.root,"truncated")
+  f.writeBytes(byteArrayOf(0x41,0x46,0x41,0x50,0,0,0,1))
+  try { PaperAccountSnapshotStore(f).load(); fail("truncated snapshot should fail") }
+  catch(_:IOException) { }
+ }
+ @Test fun saveRejectsNonPositiveBalance(){
+  val store=PaperAccountSnapshotStore(File(folder.root,"invalid.afa"))
+  try { store.save(PaperTradingSnapshot(BigDecimal.ZERO,PositionBook(),TradeHistory())); fail("invalid balance should fail") }
+  catch(_:IllegalArgumentException) { }
+  assertFalse(File(folder.root,"invalid.afa").exists())
+ }
+
 }
