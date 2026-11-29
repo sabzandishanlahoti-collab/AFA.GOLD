@@ -226,19 +226,24 @@ fun AfaGoldScreen(
             com.afa.gold.broker.ReadOnlyQuotePollingSession(source, 500L).collect { state -> bridgeMarketState = state }
         }
     }
-    val brokerMarket = brokerSnapshot?.market
-    // Prefer a usable broker quote, but do not let a broker's disconnected snapshot
-    // suppress the separately configured read-only bridge.
-    val rawMarketState = when {
-        brokerMarket is MarketDataState.Live -> brokerMarket
-        bridgeMarketState is MarketDataState.Live -> bridgeMarketState!!
-        bridgeMarketState is MarketDataState.Rejected -> bridgeMarketState!!
-        brokerMarket != null && bridgeMarketState == null -> brokerMarket
-        bridgeMarketState != null -> bridgeMarketState!!
-        else -> marketDataState
-    }
     var analysisNowMillis by remember { mutableStateOf(System.currentTimeMillis()) }
     val marketDataPipeline = remember { com.afa.gold.broker.MarketDataPipeline() }
+    val brokerMarket = brokerSnapshot?.market?.let {
+        marketDataPipeline.refresh(it, analysisNowMillis)
+    }
+    val bridgeMarket = bridgeMarketState?.let {
+        marketDataPipeline.refresh(it, analysisNowMillis)
+    }
+    // Prefer a fresh broker quote; if it has expired, fall back to a fresh bridge quote.
+    // A stale broker snapshot must never mask a usable independently configured bridge.
+    val rawMarketState = when {
+        brokerMarket is MarketDataState.Live -> brokerMarket
+        bridgeMarket is MarketDataState.Live -> bridgeMarket
+        bridgeMarket is MarketDataState.Rejected -> bridgeMarket
+        brokerMarket != null -> brokerMarket
+        bridgeMarket != null -> bridgeMarket
+        else -> marketDataState
+    }
     val displayedMarketState = remember(rawMarketState, analysisNowMillis) {
         marketDataPipeline.refresh(rawMarketState, analysisNowMillis)
     }
