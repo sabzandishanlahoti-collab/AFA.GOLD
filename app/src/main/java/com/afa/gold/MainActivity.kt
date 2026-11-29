@@ -5,17 +5,23 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 private val Gold = Color(0xFFD8AE48)
+private val Copper = Color(0xFF9B7040)
 private val Panel = Color(0xFF202326)
 private val Background = Color(0xFF101214)
+private val Muted = Color(0xFF9AA0A6)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -28,40 +34,146 @@ class MainActivity : ComponentActivity() {
 fun AfaGoldScreen() {
     MaterialTheme {
         Column(
-            modifier = Modifier.fillMaxSize().background(Background).padding(18.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Background)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Text("AFA GOLD", fontSize = 30.sp, color = Gold)
-            Text("ALPARI CONNECTIVITY FOUNDATION", color = Color.LightGray)
-            Spacer(Modifier.height(18.dp))
-            Card(colors = CardDefaults.cardColors(containerColor = Panel)) {
-                Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                    Text("MARKET", color = Gold)
-                    Text("Symbol: XAUUSD", color = Color.White)
-                    Text("Feed: NOT CONNECTED", color = Color.White)
-                    Text("Broker: ALPARI (bridge pending)", color = Color.White)
-                    Text("Decision: WAIT", color = Color.White)
-                    Text("Live execution: DISABLED", color = Color.White)
-                }
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(
+                    "AFA GOLD",
+                    color = Gold,
+                    fontSize = 30.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 2.sp
+                )
+                Text(
+                    "INDEPENDENT XAUUSD TERMINAL",
+                    color = Muted,
+                    fontSize = 11.sp,
+                    letterSpacing = 1.4.sp
+                )
             }
-            Spacer(Modifier.height(14.dp))
-            Text("ENGINE STATUS", color = Gold)
-            listOf("FLOW", "LIQUIDITY", "STRUCTURE", "VOLATILITY", "SNIPER", "RISK").forEach { engine ->
-                Card(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
-                    colors = CardDefaults.cardColors(containerColor = Panel)
-                ) {
+
+            StatusPanel()
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SectionHeading("ENGINE CONTROL", "6 CORE MODULES")
+                val engines = listOf(
+                    "FLOW", "LIQUIDITY",
+                    "STRUCTURE", "VOLATILITY",
+                    "SNIPER", "RISK"
+                )
+                engines.chunked(2).forEach { pair ->
                     Row(
-                        Modifier.fillMaxWidth().padding(12.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text(engine, color = Color.White)
-                        Text("STANDBY", color = Color.Gray)
+                        pair.forEach { engine ->
+                            EngineCard(engine, Modifier.weight(1f))
+                        }
                     }
                 }
             }
-            Spacer(Modifier.height(12.dp))
-            Text("Foundation build • No live feed or order routing", color = Color.Gray)
+
+            AccountPanel()
+
+            Text(
+                "FOUNDATION BUILD  •  LIVE FEED OFF  •  ORDER ROUTING OFF",
+                color = Muted,
+                fontSize = 10.sp,
+                letterSpacing = 0.6.sp,
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
+    }
+}
+
+@Composable
+private fun StatusPanel() {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(containerColor = Panel)
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            SectionHeading("MARKET STATUS", "XAUUSD")
+            HorizontalDivider(color = Copper.copy(alpha = 0.45f))
+            StatusLine("DATA FEED", "NOT CONNECTED", Muted)
+            StatusLine("BROKER", "ALPARI • BRIDGE PENDING", Gold)
+            StatusLine("DECISION CORE", "WAIT", Gold)
+            StatusLine("LIVE EXECUTION", "DISABLED", Color(0xFFE07A63))
+        }
+    }
+}
+
+@Composable
+private fun AccountPanel() {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(containerColor = Panel)
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            SectionHeading("ACCOUNT & RISK", "LOCKED")
+            HorizontalDivider(color = Copper.copy(alpha = 0.45f))
+            StatusLine("EQUITY", "WAITING FOR ACCOUNT DATA", Muted)
+            StatusLine("FREE MARGIN", "WAITING FOR ACCOUNT DATA", Muted)
+            StatusLine("ORDER PERMISSION", "NOT AVAILABLE", Color(0xFFE07A63))
+        }
+    }
+}
+
+@Composable
+private fun EngineCard(name: String, modifier: Modifier = Modifier) {
+    Card(
+        modifier = modifier,
+        shape = RoundedCornerShape(12.dp),
+        colors = CardDefaults.cardColors(containerColor = Panel)
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 13.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Text(name, color = Gold, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+            Text("STANDBY", color = Muted, fontSize = 10.sp, letterSpacing = 1.sp)
+        }
+    }
+}
+
+@Composable
+private fun SectionHeading(title: String, detail: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(title, color = Gold, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        Text(detail, color = Muted, fontSize = 10.sp)
+    }
+}
+
+@Composable
+private fun StatusLine(label: String, value: String, valueColor: Color) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(label, color = Muted, fontSize = 11.sp)
+        Text(
+            value,
+            color = valueColor,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold
+        )
     }
 }
