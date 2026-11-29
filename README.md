@@ -11,9 +11,9 @@ Independent Android XAUUSD terminal foundation with a dark gold/copper dashboard
 - Market-data pipeline distinguishes disconnected, rejected, and validated quote states; it never fabricates prices
 - OHLCV candle guard validates broker-supplied symbol, time range, finite positive OHLC prices, high/low consistency, and non-negative finite volume
 - Candle history pipeline publishes only structurally valid, chronological broker candles
-- CandleHistoryPort defines an explicit XAUUSD history request and an adapter contract for an official broker/platform source
-- History request validation covers instrument, timeframe, time interval, and positive result limit
-- No broker history adapter or live feed is connected yet; no synthetic candles are generated
+- CandleHistoryPort defines explicit XAUUSD history requests and an official broker/platform adapter contract
+- CandleHistoryService validates requests, preserves disconnected states, rejects invalid broker responses, and propagates coroutine cancellation
+- Broker history remains disconnected until a verified official adapter is implemented; no synthetic candles are generated
 - Unit tests run before the debug APK is packaged in CI
 
 ## Current limitations
@@ -23,7 +23,7 @@ Independent Android XAUUSD terminal foundation with a dark gold/copper dashboard
 - Live execution and order permission remain disabled.
 
 ## Broker integration
-Alpari account connectivity depends on the account/server and supported platform APIs. Validate the official connectivity path and demo-account behavior before implementing any bridge. A future history adapter must preserve broker-provided OHLCV values and pass them through CandleHistoryPipeline before display. Credentials must never be embedded in source code.
+Alpari account connectivity depends on the account/server and supported platform APIs. Validate the official connectivity path and demo-account behavior before implementing any bridge. A future history adapter must preserve broker-provided OHLCV values and pass them through CandleHistoryService and CandleHistoryPipeline before display. Credentials must never be embedded in source code.
 
 ## Build and verification
 GitHub Actions runs `gradle testDebugUnitTest assembleDebug`, uploads the debug APK, and publishes unit-test XML reports when available.

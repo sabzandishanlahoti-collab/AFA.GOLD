@@ -20,7 +20,9 @@ enum class CandleRejection {
     INVALID_TIME_RANGE,
     INVALID_PRICE,
     INCONSISTENT_OHLC,
-    INVALID_VOLUME
+    INVALID_VOLUME,
+    INVALID_REQUEST,
+    SOURCE_FAILURE
 }
 
 data class CandleCheck(
