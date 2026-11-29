@@ -25,9 +25,12 @@ try:
     BIND_ADDRESS = ipaddress.ip_address(HOST)
 except ValueError:
     raise SystemExit("AFA_BRIDGE_HOST must be a literal interface IP address, not a hostname.")
-if not (BIND_ADDRESS.is_loopback or BIND_ADDRESS.is_private or BIND_ADDRESS.is_link_local):
+CGNAT_RANGE = ipaddress.ip_network("100.64.0.0/10")
+IS_CGNAT = BIND_ADDRESS.version == 4 and BIND_ADDRESS in CGNAT_RANGE
+if not (BIND_ADDRESS.is_loopback or BIND_ADDRESS.is_private or
+        BIND_ADDRESS.is_link_local or IS_CGNAT):
     # Includes public routable addresses. Never expose this service on a public interface.
-    raise SystemExit("AFA_BRIDGE_HOST must be loopback or a private/link-local interface IP.")
+    raise SystemExit("AFA_BRIDGE_HOST must be loopback, private, link-local or CGNAT VPN interface IP.")
 
 USE_TLS = bool(CERT_FILE or KEY_FILE)
 if USE_TLS and not (CERT_FILE and KEY_FILE):
