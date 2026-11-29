@@ -18,7 +18,7 @@ class ReadOnlyHttpQuoteBridge(
     private val connectTimeoutMillis: Int = 3_000,
     private val readTimeoutMillis: Int = 3_000,
     private val guard: MarketDataGuard = MarketDataGuard()
-) {
+) : QuotePollingSource {
     private val validatedBaseUrl: URL
 
     init {
@@ -31,7 +31,7 @@ class ReadOnlyHttpQuoteBridge(
         require(expectedSymbol.isNotBlank())
     }
 
-    suspend fun quote(): MarketDataState = withContext(Dispatchers.IO) {
+    override suspend fun quote(): MarketDataState = withContext(Dispatchers.IO) {
         var connection: HttpURLConnection? = null
         try {
             val encodedSymbol = URLEncoder.encode(expectedSymbol, StandardCharsets.UTF_8.name())

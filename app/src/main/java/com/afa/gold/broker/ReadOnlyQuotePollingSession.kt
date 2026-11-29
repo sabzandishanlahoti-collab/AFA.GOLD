@@ -2,13 +2,18 @@ package com.afa.gold.broker
 
 import kotlinx.coroutines.delay
 
+/** Minimal read-only quote source contract for polling and deterministic tests. */
+interface QuotePollingSource {
+    suspend fun quote(): MarketDataState
+}
+
 /**
  * Lifecycle-bound polling session for the HTTPS read-only quote adapter.
  * Emits only accepted quote states or explicit disconnected/rejected states.
  * This is not an MT5 native tick stream and cannot submit orders.
  */
 class ReadOnlyQuotePollingSession(
-    private val bridge: ReadOnlyHttpQuoteBridge,
+    private val bridge: QuotePollingSource,
     private val intervalMillis: Long = 1_000L,
     private val pipeline: MarketDataPipeline = MarketDataPipeline()
 ) {
