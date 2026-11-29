@@ -21,6 +21,7 @@ class PaperAccountSnapshotStore(private val file: File) {
                 val dn=i.readInt(); if(dn<0||dn>MAX_DEALS)throw IOException("Invalid deal count")
                 var history=TradeHistory(); val dealIds=HashSet<String>(); repeat(dn){ val deal=readDeal(i); if(deal.dealId.isBlank()||!dealIds.add(deal.dealId)) throw IOException("Invalid or duplicate deal ID"); history=history.append(deal) }
                 if(i.read()!=-1)throw IOException("Trailing data")
+                if(history.all().any { deal -> positions.none { it.id == deal.positionId } }) throw IOException("Deal references missing position")
                 require(balance>BigDecimal.ZERO); require(positions.map{it.id}.toSet().size==positions.size); require(history.all().map{it.dealId}.toSet().size==history.all().size)
                 PaperTradingSnapshot(balance,PositionBook(positions),history)
             }
@@ -34,6 +35,7 @@ class PaperAccountSnapshotStore(private val file: File) {
         require(snapshot.balance>BigDecimal.ZERO); require(snapshot.book.positions.size<=MAX_POSITIONS)
         require(snapshot.history.all().size<=MAX_DEALS); require(snapshot.book.positions.map{it.id}.toSet().size==snapshot.book.positions.size)
         require(snapshot.history.all().all{it.dealId.isNotBlank()}); require(snapshot.history.all().map{it.dealId}.toSet().size==snapshot.history.all().size)
+        require(snapshot.history.all().all { deal -> snapshot.book.positions.any { it.id == deal.positionId } }) { "Deal references missing position" }
         val parent=file.absoluteFile.parentFile?:throw IOException("Missing directory")
         if(!parent.exists()&&!parent.mkdirs())throw IOException("Cannot create directory")
         val tmp=File(parent,file.name+".tmp")
