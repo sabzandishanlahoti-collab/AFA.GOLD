@@ -53,4 +53,25 @@ class DecisionCoreTest {
         blank[1] = blank[1].copy(summary = " ")
         assertEquals(Decision.WAIT, core.evaluate(blank))
     }
+
+    @Test
+    fun rejectionByAnyIndividualEngineBlocksConsensus() {
+        EngineName.entries.forEach { engine ->
+            val reports = approvedReports.map {
+                if (it.engine == engine) it.copy(approval = EngineApproval.REJECT) else it
+            }
+            assertEquals("Rejected engine: $engine", Decision.WAIT, core.evaluate(reports))
+        }
+    }
+
+    @Test
+    fun pendingApprovalByAnyIndividualEnginePreventsRiskCheck() {
+        EngineName.entries.forEach { engine ->
+            val reports = approvedReports.map {
+                if (it.engine == engine) it.copy(approval = EngineApproval.PENDING) else it
+            }
+            assertEquals("Pending engine: $engine", Decision.REVIEW_REQUIRED, core.evaluate(reports))
+        }
+    }
+
 }
