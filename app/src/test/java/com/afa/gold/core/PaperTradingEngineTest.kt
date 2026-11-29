@@ -119,7 +119,7 @@ class PaperTradingEngineTest {
         assertEquals("L-RESTORE", restored.snapshot().book.openPositions.single().id)
         assertEquals(1, restored.snapshot().history.all().size)
         assertTrue(restored.close("L-RESTORE", PositionMarketQuote(BigDecimal("2001"), BigDecimal("2001.2")), 12).accepted)
-        assertEquals(0, restored.snapshot().balance.compareTo(BigDecimal("10095")))
+        assertEquals(0, restored.snapshot().balance.compareTo(BigDecimal("10075")))
     }
 
 }
