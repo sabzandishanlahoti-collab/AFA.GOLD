@@ -245,6 +245,26 @@ fun AfaGoldScreen(
         }
     val activePositionBook = paperSnapshot?.book ?: positionBook
     val marketSymbol = (displayedMarketState as? MarketDataState.Live)?.symbol
+    LaunchedEffect(paperTradingEngine, paperQuote, marketSymbol) {
+        val activeEngine = paperTradingEngine
+        val activeQuote = paperQuote
+        val activeSymbol = marketSymbol
+        if (activeEngine != null && activeQuote != null && !activeSymbol.isNullOrBlank()) {
+            val protection = activeEngine.processProtection(
+                mapOf(activeSymbol to activeQuote),
+                System.currentTimeMillis()
+            )
+            if (protection.triggeredPositionIds.isNotEmpty()) {
+                paperSnapshot = protection.state
+                val historySaved = runCatching { historyStore.replace(protection.state.history) }.isSuccess
+                val accountSaved = persistPaperAccount(protection.state)
+                paperActionStatus = when {
+                    !historySaved || !accountSaved -> "PROTECTIVE EXIT EXECUTED • SAVE FAILED"
+                    else -> "AUTO PROTECTION CLOSED • ${protection.triggeredPositionIds.joinToString()}"
+                }
+            }
+        }
+    }
     val closeOne: ((String) -> Unit)? = when {
         paperTradingEngine != null && paperQuote != null -> { id ->
             val position = paperSnapshot?.book?.openPositions?.firstOrNull { it.id == id }
@@ -638,11 +658,17 @@ private fun PaperOrderTicket(
     var volumeText by remember(engine, spec) {
         mutableStateOf(spec?.volumeMinimum?.stripTrailingZeros()?.toPlainString() ?: "")
     }
+    var stopLossText by remember(engine, spec) { mutableStateOf("") }
+    var takeProfitText by remember(engine, spec) { mutableStateOf("") }
     val volume = runCatching { BigDecimal(volumeText.trim()) }.getOrNull()
+    val stopLoss = stopLossText.trim().takeIf { it.isNotEmpty() }?.let { runCatching { BigDecimal(it) }.getOrNull() }
+    val takeProfit = takeProfitText.trim().takeIf { it.isNotEmpty() }?.let { runCatching { BigDecimal(it) }.getOrNull() }
+    val protectionInputsValid = (stopLossText.isBlank() || stopLoss != null) &&
+        (takeProfitText.isBlank() || takeProfit != null)
     val symbolMatches = spec != null && marketSymbol != null &&
         spec.symbol.equals(marketSymbol, ignoreCase = true)
     val canTrade = engine != null && spec != null && quote != null &&
-        symbolMatches && volume != null && spec.acceptsVolume(volume)
+        symbolMatches && volume != null && spec.acceptsVolume(volume) && protectionInputsValid
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
@@ -686,6 +712,21 @@ private fun PaperOrderTicket(
                     fontSize = 9.sp
                 )
             }
+            OutlinedTextField(
+                value = stopLossText,
+                onValueChange = { stopLossText = it },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("STOP LOSS (OPTIONAL PRICE)") },
+                singleLine = true
+            )
+            OutlinedTextField(
+                value = takeProfitText,
+                onValueChange = { takeProfitText = it },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("TAKE PROFIT (OPTIONAL PRICE)") },
+                singleLine = true
+            )
+            Text("Protective exits are checked against fresh quotes: bid for LONG, ask for SHORT.", color = Muted, fontSize = 9.sp)
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(
                     onClick = {
@@ -696,7 +737,7 @@ private fun PaperOrderTicket(
                         val id = "PAPER-LONG-${UUID.randomUUID()}"
                         val result = activeEngine.open(
                             id, activeSymbol, PositionSide.LONG, activeVolume, activeQuote,
-                            System.currentTimeMillis()
+                            System.currentTimeMillis(), stopLoss, takeProfit
                         )
                         onSnapshot(result.state)
                         onStatus(if (result.accepted) "PAPER BUY ACCEPTED • $id"
@@ -720,7 +761,7 @@ private fun PaperOrderTicket(
                         val id = "PAPER-SHORT-${UUID.randomUUID()}"
                         val result = activeEngine.open(
                             id, activeSymbol, PositionSide.SHORT, activeVolume, activeQuote,
-                            System.currentTimeMillis()
+                            System.currentTimeMillis(), stopLoss, takeProfit
                         )
                         onSnapshot(result.state)
                         onStatus(if (result.accepted) "PAPER SELL ACCEPTED • $id"
