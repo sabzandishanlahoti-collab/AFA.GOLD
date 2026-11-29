@@ -839,7 +839,7 @@ private fun SignalCenterPanel(evaluation: SignalEvaluation?) {
                     StatusLine("STOP LOSS", candidate.stopLoss.toPlainString(), Color(0xFFE07A63))
                     StatusLine("TAKE PROFIT", candidate.takeProfit.toPlainString(), Gold)
                     StatusLine("REWARD / RISK", evaluation.rewardToRisk?.stripTrailingZeros()?.toPlainString() ?: "—", Gold)
-                    StatusLine("VALID FOR", "\${((candidate.expiresAtMillis - System.currentTimeMillis()).coerceAtLeast(0L) / 1000L)} SEC", Muted)
+                    StatusLine("VALID FOR", "${((candidate.expiresAtMillis - System.currentTimeMillis()).coerceAtLeast(0L) / 1000L)} SEC", Muted)
                     Text(candidate.rationale, color = Muted, fontSize = 10.sp)
                 }
                 candidate != null && isExpired -> {
