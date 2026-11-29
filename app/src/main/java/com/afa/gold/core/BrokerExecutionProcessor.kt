@@ -36,6 +36,15 @@ class BrokerExecutionProcessor(
         if (!matches(deal, command)) {
             return BrokerExecutionResult(book, error = BrokerExecutionError.INVALID_DEAL_COMMAND_MAPPING)
         }
+        if (command.operation == TradeOperation.CLOSE_POSITION) {
+            val current = book.openPositions.firstOrNull { it.id == deal.positionId }
+            if (current == null ||
+                current.side != deal.side ||
+                current.remainingVolume.compareTo(deal.volume) != 0
+            ) {
+                return BrokerExecutionResult(book, error = BrokerExecutionError.INVALID_DEAL_COMMAND_MAPPING)
+            }
+        }
 
         val normalized = when (command.operation) {
             TradeOperation.OPEN_LONG, TradeOperation.OPEN_SHORT -> command.copy(

@@ -106,4 +106,29 @@ class BrokerExecutionProcessorTest {
         assertTrue(closed.book.openPositions.isEmpty())
         assertEquals(0, amount("2.90").compareTo(closed.book.positions.single().netProfitLoss))
     }
+    @Test
+    fun fullCloseRejectsPartialFillAndWrongSideWithoutMutatingBook() {
+        val processor = processor()
+        val entry = deal("D1", DealEntry.IN, PositionSide.LONG, "0.20")
+        val opened = processor.apply(
+            PositionBook(), AccountMode.HEDGING, BrokerDealConfirmation(entry),
+            PositionCommand(TradeOperation.OPEN_LONG, "P1", volume = amount("0.20"), timestampMillis = 100L)
+        )
+        val partialFill = deal("D2", DealEntry.OUT, PositionSide.LONG, "0.10", gross = "2.00")
+        val partialClose = processor.apply(
+            opened.book, AccountMode.HEDGING, BrokerDealConfirmation(partialFill),
+            PositionCommand(TradeOperation.CLOSE_POSITION, "P1", volume = amount("0.10"), timestampMillis = 200L)
+        )
+        assertEquals(BrokerExecutionError.INVALID_DEAL_COMMAND_MAPPING, partialClose.error)
+        assertEquals(amount("0.20"), partialClose.book.openPositions.single().remainingVolume)
+
+        val wrongSide = partialFill.copy(dealId = "D3", side = PositionSide.SHORT, volume = amount("0.20"))
+        val wrongSideClose = processor.apply(
+            opened.book, AccountMode.HEDGING, BrokerDealConfirmation(wrongSide),
+            PositionCommand(TradeOperation.CLOSE_POSITION, "P1", volume = amount("0.20"), timestampMillis = 200L)
+        )
+        assertEquals(BrokerExecutionError.INVALID_DEAL_COMMAND_MAPPING, wrongSideClose.error)
+        assertEquals(amount("0.20"), wrongSideClose.book.openPositions.single().remainingVolume)
+    }
+
 }
