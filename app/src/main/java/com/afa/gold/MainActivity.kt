@@ -226,13 +226,21 @@ fun AfaGoldScreen(
     val activePositionBook = paperSnapshot?.book ?: positionBook
     val closeOne: ((String) -> Unit)? = when {
         paperTradingEngine != null && paperQuote != null -> { id ->
-            val result = paperTradingEngine.close(id, paperQuote, System.currentTimeMillis())
-            paperSnapshot = result.state
-            val persisted = if (result.accepted) runCatching { historyStore.replace(result.state.history) }.isSuccess else true
-            paperActionStatus = when {
-                !result.accepted -> "PAPER CLOSE REJECTED • ${result.error}"
-                !persisted -> "POSITION CLOSED • HISTORY SAVE FAILED"
-                else -> "PAPER POSITION CLOSED • $id"
+            val position = paperSnapshot?.book?.openPositions?.firstOrNull { it.id == id }
+            val activeSymbol = marketSymbol?.trim()
+            if (position == null || activeSymbol.isNullOrBlank() ||
+                !position.symbol.orEmpty().trim().equals(activeSymbol, ignoreCase = true)
+            ) {
+                paperActionStatus = "PAPER CLOSE BLOCKED • MATCHING SYMBOL QUOTE REQUIRED"
+            } else {
+                val result = paperTradingEngine.close(id, paperQuote, System.currentTimeMillis())
+                paperSnapshot = result.state
+                val persisted = if (result.accepted) runCatching { historyStore.replace(result.state.history) }.isSuccess else true
+                paperActionStatus = when {
+                    !result.accepted -> "PAPER CLOSE REJECTED • ${result.error}"
+                    !persisted -> "POSITION CLOSED • HISTORY SAVE FAILED"
+                    else -> "PAPER POSITION CLOSED • $id"
+                }
             }
         }
         paperTradingEngine != null -> null
@@ -240,10 +248,13 @@ fun AfaGoldScreen(
     }
     val closeEvery: (() -> Unit)? = when {
         paperTradingEngine != null && paperQuote != null -> {
-            val symbols = paperSnapshot?.book?.openPositions.orEmpty().mapNotNull { it.symbol }.distinct()
-            if (symbols.size == 1) ({
+            val positions = paperSnapshot?.book?.openPositions.orEmpty()
+            val activeSymbol = marketSymbol?.trim()
+            val allMatchActiveSymbol = positions.isNotEmpty() && !activeSymbol.isNullOrBlank() &&
+                positions.all { it.symbol.orEmpty().trim().equals(activeSymbol, ignoreCase = true) }
+            if (allMatchActiveSymbol) ({
                 val result = paperTradingEngine.closeAll(
-                    mapOf(symbols.single() to paperQuote),
+                    mapOf(activeSymbol!! to paperQuote),
                     System.currentTimeMillis()
                 )
                 paperSnapshot = result.state
