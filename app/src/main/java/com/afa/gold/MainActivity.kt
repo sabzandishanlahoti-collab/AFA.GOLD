@@ -250,6 +250,18 @@ fun AfaGoldScreen(
         }
     val activePositionBook = paperSnapshot?.book ?: positionBook
     val marketSymbol = (displayedMarketState as? MarketDataState.Live)?.symbol
+    // Protective exits use a stricter freshness bound than the account display.
+    // A quote older than 1.5 seconds must never trigger an automatic paper close.
+    val protectionQuote = (displayedMarketState as? MarketDataState.Live)
+        ?.takeIf {
+            val currentAge = analysisNowMillis - it.timestampMillis
+            currentAge in 0L..1_500L
+        }
+        ?.let {
+            runCatching {
+                PositionMarketQuote(BigDecimal.valueOf(it.bid), BigDecimal.valueOf(it.ask))
+            }.getOrNull()
+        }
     LaunchedEffect(autoPaperEnabled, analyzedSignal, paperTradingEngine, paperQuote, marketSymbol, autoPaperVolumeText) {
         if (autoPaperEnabled) {
             val activeEngine = paperTradingEngine
@@ -281,9 +293,9 @@ fun AfaGoldScreen(
             }
         }
     }
-    LaunchedEffect(paperTradingEngine, paperQuote, marketSymbol) {
+    LaunchedEffect(paperTradingEngine, protectionQuote, marketSymbol) {
         val activeEngine = paperTradingEngine
-        val activeQuote = paperQuote
+        val activeQuote = protectionQuote
         val activeSymbol = marketSymbol
         if (activeEngine != null && activeQuote != null && !activeSymbol.isNullOrBlank()) {
             val protection = activeEngine.processProtection(
