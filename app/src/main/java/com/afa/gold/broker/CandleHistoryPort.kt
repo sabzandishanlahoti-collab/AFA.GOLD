@@ -26,6 +26,6 @@ data class CandleHistoryRequest(
  * open-time order. They must not synthesize missing candles or substitute
  * another instrument. Credentials belong in secure runtime storage, never here.
  */
-interface CandleHistoryPort {
+fun interface CandleHistoryPort {
     suspend fun fetchHistory(request: CandleHistoryRequest): List<MarketCandle>?
 }
