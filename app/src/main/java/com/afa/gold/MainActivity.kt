@@ -5,6 +5,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -60,11 +61,12 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private val Gold = Color(0xFFFFC247)
-private val Copper = Color(0xFFB8753D)
-private val Panel = Color(0xFF17222D)
-private val Background = Color(0xFF0B1118)
-private val Muted = Color(0xFFC1CBD5)
+private val Gold = Color(0xFFFFD84D)
+private val Copper = Color(0xFFFF9D42)
+private val Neon = Color(0xFF29E6D0)
+private val Panel = Color(0xFF101C28)
+private val Background = Color(0xFF050A12)
+private val Muted = Color(0xFFE0EAF4)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -86,13 +88,13 @@ private fun BrokerConnectionSettings() {
         )
     }
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().border(1.dp, Neon.copy(alpha = 0.28f), RoundedCornerShape(14.dp)),
         shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(containerColor = Panel)
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
             SectionHeading("AFA ACCOUNT", "ONE-TIME ACTIVATION")
-            Text("No broker server, port, password or symbol setup.", color = Muted, fontSize = 10.sp)
+            Text("No broker server, port, password or symbol setup.", color = Muted, fontSize = 14.sp)
             OutlinedTextField(
                 value = pastedCode,
                 onValueChange = { pastedCode = it },
@@ -135,7 +137,7 @@ private fun BrokerConnectionSettings() {
                     modifier = Modifier.fillMaxWidth()
                 ) { Text("REMOVE ACTIVATION CODE") }
             }
-            Text(status, color = if (saved) Gold else Muted, fontSize = 9.sp)
+            Text(status, color = if (saved) Gold else Muted, fontSize = 13.sp)
             Text(
                 "Your broker connection is managed by AFA. Never enter your broker password in this field.",
                 color = Muted,
@@ -215,6 +217,8 @@ fun AfaGoldScreen(
     val brokerSnapshotFlow: Flow<BrokerReadOnlySnapshot?> = brokerReadOnlySnapshots ?: remember { flowOf(null) }
     val brokerSnapshot by brokerSnapshotFlow.collectAsState(initial = null)
     val context = LocalContext.current
+    val uiPreferences = remember(context) { context.getSharedPreferences("afa-ui-preferences", android.content.Context.MODE_PRIVATE) }
+    var persianUi by remember(uiPreferences) { mutableStateOf(uiPreferences.getBoolean("persian_ui", false)) }
     val bridgeConfigStore = remember(context) { com.afa.gold.broker.ReadOnlyBridgeConfigStore(context) }
     var bridgeMarketState by remember { mutableStateOf<MarketDataState?>(null) }
     var bridgeConfigRevision by remember { mutableStateOf(0) }
@@ -451,7 +455,7 @@ fun AfaGoldScreen(
                 }
                 Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text("DEMO / PAPER", color = Gold, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                    Text("MT5-STYLE WORKSPACE", color = Muted, fontSize = 8.sp)
+                    Text("MT5-STYLE WORKSPACE", color = Muted, fontSize = 10.sp)
                 }
             }
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -518,11 +522,12 @@ fun AfaGoldScreen(
                         )
                         PaperAccountRecoveryPanel(paperSnapshot)
                         BrokerConnectionSettings()
+                        LanguageSettingsPanel(persian = persianUi, onChange = { enabled -> persianUi = enabled; uiPreferences.edit().putBoolean("persian_ui", enabled).apply() })
                         ReadOnlyBridgeSettingsPanel(onConfigurationChanged = { bridgeConfigRevision++ })
                     }
                 }
             }
-            TradingWorkspaceNav(selectedWorkspace) { selectedWorkspace = it }
+            TradingWorkspaceNav(selectedWorkspace, persianUi) { selectedWorkspace = it }
             Text(
                 "FOUNDATION BUILD  •  LIVE FEED OFF  •  ORDER ROUTING OFF",
                 color = Muted,
@@ -534,6 +539,31 @@ fun AfaGoldScreen(
     }
 }
 
+
+
+@Composable
+private fun LanguageSettingsPanel(persian: Boolean, onChange: (Boolean) -> Unit) {
+    Card(
+        modifier = Modifier.fillMaxWidth().border(1.dp, Neon.copy(alpha = 0.45f), RoundedCornerShape(14.dp)),
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(containerColor = Panel)
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            SectionHeading(if (persian) "زبان برنامه" else "APP LANGUAGE", if (persian) "انتخاب زبان" else "PERSISTED SETTING")
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Button(onClick = { onChange(true) }, modifier = Modifier.weight(1f),
+                    colors = ButtonDefaults.buttonColors(containerColor = if (persian) Gold else Color(0xFF19313D), contentColor = if (persian) Background else Color.White)) {
+                    Text("فارسی", fontWeight = FontWeight.Bold)
+                }
+                Button(onClick = { onChange(false) }, modifier = Modifier.weight(1f),
+                    colors = ButtonDefaults.buttonColors(containerColor = if (!persian) Gold else Color(0xFF19313D), contentColor = if (!persian) Background else Color.White)) {
+                    Text("English", fontWeight = FontWeight.Bold)
+                }
+            }
+            Text(if (persian) "زبان انتخاب‌شده ذخیره می‌شود. برچسب‌های اصلی منو فارسی شده‌اند." else "Your language choice is saved on this device.", color = Muted, fontSize = 12.sp)
+        }
+    }
+}
 
 @Composable
 private fun PaperAccountRecoveryPanel(snapshot: com.afa.gold.core.PaperTradingSnapshot?) {
@@ -1286,11 +1316,12 @@ private fun StatusLine(label: String, value: String, valueColor: Color) {
 
 
 @Composable
-private fun TradingWorkspaceNav(selected: String, onSelect: (String) -> Unit) {
+private fun TradingWorkspaceNav(selected: String, persian: Boolean, onSelect: (String) -> Unit) {
     val tabs = listOf("CHART", "SIGNALS", "TRADE", "HISTORY", "SETTINGS")
     Column(
         modifier = Modifier.fillMaxWidth()
-            .background(Color(0xFF171A1D), RoundedCornerShape(12.dp))
+            .border(1.dp, Neon.copy(alpha = 0.42f), RoundedCornerShape(12.dp))
+            .background(Color(0xFF0D1822), RoundedCornerShape(12.dp))
             .padding(vertical = 8.dp, horizontal = 4.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
@@ -1327,11 +1358,11 @@ private fun TradingWorkspaceNav(selected: String, onSelect: (String) -> Unit) {
         }
         Text(
             when (selected) {
-                "CHART" -> "MARKET CHART WORKSPACE"
-                "SIGNALS" -> "AUTOMATED ANALYSIS & MANUAL SIGNAL ORDERS"
-                "TRADE" -> "OPEN POSITIONS & ACCOUNT STATUS"
-                "HISTORY" -> "CLOSED DEALS & PERFORMANCE JOURNAL"
-                else -> "SETTINGS • ACCOUNT & BROKER CONNECTION"
+                "CHART" -> if (persian) "نمایش نمودار بازار" else "MARKET CHART WORKSPACE"
+                "SIGNALS" -> if (persian) "تحلیل خودکار و سیگنال‌ها" else "AUTOMATED ANALYSIS & MANUAL SIGNAL ORDERS"
+                "TRADE" -> if (persian) "موقعیت‌های باز و وضعیت حساب" else "OPEN POSITIONS & ACCOUNT STATUS"
+                "HISTORY" -> if (persian) "معاملات بسته‌شده و گزارش عملکرد" else "CLOSED DEALS & PERFORMANCE JOURNAL"
+                else -> if (persian) "تنظیمات حساب و اتصال کارگزاری" else "SETTINGS • ACCOUNT & BROKER CONNECTION"
             },
             modifier = Modifier.fillMaxWidth(),
             color = Muted,
