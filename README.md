@@ -17,6 +17,7 @@ Independent Android XAUUSD terminal foundation with a dark gold/copper dashboard
 - TickDataPort defines a streaming contract for original broker tick events and explicit BID/ASK/LAST price basis
 - TickCandleBuilder aggregates exactly N received broker tick events into each tick candle; repeated-price events count, and no timer-based or synthetic ticks are created
 - TickCandlePipeline exposes explicit disconnected/building/completed/rejected states and resets partial candles on disconnect
+- TickCandleChartStore keeps a bounded newest-last history of completed tick candles, exposes immutable snapshots, and retains completed history while discarding partial candles on disconnect
 - Tick candle aggregation validates symbol, timestamp order, price, volume, and consistent price basis; configurable size is limited to 1..100,000 ticks
 - Tick candles remain disconnected from the dashboard until a verified official broker tick adapter is implemented
 - Unit tests run before the debug APK is packaged in CI
