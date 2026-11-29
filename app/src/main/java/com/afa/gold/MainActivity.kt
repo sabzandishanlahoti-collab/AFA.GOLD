@@ -1344,15 +1344,22 @@ private fun TradingWorkspaceNav(selected: String, persian: Boolean, onSelect: (S
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
                             when (tab) {
-                                "CHART" -> "⌁"
-                                "SIGNALS" -> "⌁"
+                                "CHART" -> "▥"
+                                "SIGNALS" -> "ϟ"
                                 "TRADE" -> "⇄"
                                 "HISTORY" -> "◷"
                                 "SETTINGS" -> "⚙"
                                 else -> "◉"
                             },
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Bold
+                            color = when (tab) {
+                                "CHART" -> Color(0xFFFFD84D)
+                                "SIGNALS" -> Color(0xFF36E0C2)
+                                "TRADE" -> Color(0xFF55B8FF)
+                                "HISTORY" -> Color(0xFFC49AFF)
+                                else -> Color(0xFFFF9D62)
+                            },
+                            fontSize = 23.sp,
+                            fontWeight = FontWeight.ExtraBold
                         )
                         Text(if (persian) when (tab) { "CHART" -> "نمودار"; "SIGNALS" -> "سیگنال"; "TRADE" -> "معامله"; "HISTORY" -> "تاریخچه"; else -> "تنظیمات" } else tab, fontSize = 12.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Normal)
                     }
