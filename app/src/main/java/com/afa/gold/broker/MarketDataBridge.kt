@@ -34,8 +34,8 @@ class ReadOnlyHttpQuoteBridge(
         validatedBaseUrl = parsed
         require(connectTimeoutMillis > 0 && readTimeoutMillis > 0)
         require(expectedSymbol.isNotBlank() && expectedSymbol.length <= 32)
-        require(bearerToken.length >= 24 && !bearerToken.any { it.isWhitespace() }) {
-            "Bridge token must be at least 24 characters and contain no whitespace."
+        require(bearerToken.length in 24..256 && bearerToken.matches(Regex("[A-Za-z0-9._~-]+"))) {
+            "Bridge token must be 24-256 URL-safe characters."
         }
     }
 
