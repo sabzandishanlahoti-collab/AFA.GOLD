@@ -57,6 +57,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private val Gold = Color(0xFFD8AE48)
 private val Copper = Color(0xFF9B7040)
@@ -139,6 +140,53 @@ private fun BrokerConnectionSettings() {
                 color = Muted,
                 fontSize = 9.sp
             )
+        }
+    }
+}
+
+
+@Composable
+private fun ReadOnlyBridgeSettingsPanel() {
+    val context = LocalContext.current
+    val store = remember(context) { com.afa.gold.broker.ReadOnlyBridgeConfigStore(context) }
+    val savedConfig = remember(store) { runCatching { store.load() }.getOrNull() }
+    var endpoint by remember(savedConfig) { mutableStateOf(savedConfig?.endpoint ?: "") }
+    var token by remember(savedConfig) { mutableStateOf(savedConfig?.token ?: "") }
+    var symbol by remember(savedConfig) { mutableStateOf(savedConfig?.symbol ?: "XAUUSD") }
+    var status by remember { mutableStateOf(if (savedConfig != null) "CONFIGURATION LOADED • NOT TESTED" else "READ-ONLY BRIDGE NOT CONFIGURED") }
+    var busy by remember { mutableStateOf(false) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(containerColor = Panel)) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            SectionHeading("READ-ONLY QUOTE BRIDGE", "HTTPS • TEST ONLY")
+            Text("Requires an HTTPS endpoint reachable from this device. Never expose the desktop bridge directly to the public internet.", color = Muted, fontSize = 10.sp)
+            OutlinedTextField(endpoint, { endpoint=it }, modifier=Modifier.fillMaxWidth(), label={Text("HTTPS endpoint")}, singleLine=true)
+            OutlinedTextField(token, { token=it }, modifier=Modifier.fillMaxWidth(), label={Text("Bearer token")}, singleLine=true)
+            OutlinedTextField(symbol, { symbol=it }, modifier=Modifier.fillMaxWidth(), label={Text("Symbol")}, singleLine=true)
+            Button(modifier=Modifier.fillMaxWidth(), enabled=!busy, onClick={
+                val config=runCatching { com.afa.gold.broker.ReadOnlyBridgeConfig(endpoint,token,symbol) }.getOrNull()
+                if(config==null) status="INVALID CONFIGURATION • HTTPS AND TOKEN REQUIRED"
+                else {
+                    runCatching { store.save(config) }.onSuccess {
+                        busy=true; status="TESTING READ-ONLY QUOTE…"
+                        scope.launch {
+                            val result=runCatching { com.afa.gold.broker.ReadOnlyHttpQuoteBridge(config.endpoint,config.token,config.symbol).quote() }
+                            status=when(val state=result.getOrElse { MarketDataState.Disconnected }) {
+                                is MarketDataState.Live -> "QUOTE ACCEPTED • ${state.symbol} • BID ${state.bid} • ASK ${state.ask}"
+                                is MarketDataState.Rejected -> "QUOTE REJECTED • ${state.reason}"
+                                MarketDataState.Disconnected -> "CONNECTION FAILED • CHECK HTTPS TUNNEL AND DESKTOP BRIDGE"
+                            }
+                            busy=false
+                        }
+                    }.onFailure { status=it.message ?: "SAVE FAILED" }
+                }
+            }, colors=ButtonDefaults.buttonColors(containerColor=Gold,contentColor=Background)) { Text(if(busy) "TESTING…" else "SAVE & TEST QUOTE") }
+            OutlinedButton(modifier=Modifier.fillMaxWidth(), onClick={
+                runCatching { store.clear() }.onSuccess { endpoint=""; token=""; symbol="XAUUSD"; status="CONFIGURATION CLEARED" }.onFailure { status=it.message ?: "CLEAR FAILED" }
+            }) { Text("CLEAR SAVED BRIDGE") }
+            Text(status, color=if(status.startsWith("QUOTE ACCEPTED")) Gold else Muted, fontSize=10.sp)
+            Text("This test does not feed trading signals, execute orders, or claim a persistent live connection.", color=Muted, fontSize=9.sp)
         }
     }
 }
@@ -439,6 +487,7 @@ fun AfaGoldScreen(
                         )
                         PaperAccountRecoveryPanel(paperSnapshot)
                         BrokerConnectionSettings()
+                        ReadOnlyBridgeSettingsPanel()
                     }
                 }
             }
