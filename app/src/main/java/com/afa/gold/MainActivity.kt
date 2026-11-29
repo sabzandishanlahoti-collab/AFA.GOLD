@@ -23,6 +23,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.afa.gold.broker.MarketDataState
+import com.afa.gold.broker.BrokerReadOnlySnapshot
+import com.afa.gold.broker.AccountDataState
+import com.afa.gold.broker.BrokerPositionDataState
 import com.afa.gold.broker.TickCandleChartSnapshot
 import com.afa.gold.broker.TickCandleState
 import com.afa.gold.core.TradeHistory
@@ -58,13 +61,17 @@ fun AfaGoldScreen(
     tickCandleSnapshots: StateFlow<TickCandleChartSnapshot>? = null,
     positionBook: PositionBook? = null,
     floatingProfit: PortfolioProfitSummary? = null,
-    accountMetrics: AccountMetrics? = null
+    accountMetrics: AccountMetrics? = null,
+    brokerReadOnlySnapshots: StateFlow<BrokerReadOnlySnapshot>? = null
 ) {
     val fallbackSnapshotFlow: Flow<TickCandleChartSnapshot?> = remember(tickCandleSnapshot) {
         flowOf(tickCandleSnapshot)
     }
     val snapshotSource: Flow<TickCandleChartSnapshot?> = tickCandleSnapshots ?: fallbackSnapshotFlow
     val displayedTickSnapshot by snapshotSource.collectAsState(initial = tickCandleSnapshot)
+    val brokerSnapshotFlow: Flow<BrokerReadOnlySnapshot?> = brokerReadOnlySnapshots ?: remember { flowOf(null) }
+    val brokerSnapshot by brokerSnapshotFlow.collectAsState(initial = null)
+    val displayedMarketState = brokerSnapshot?.market ?: marketDataState
     val context = LocalContext.current
     val historyLoad = remember(context) {
         runCatching { TradeHistoryStore(File(context.filesDir, "trade-history.afa")).load() }
@@ -95,8 +102,8 @@ fun AfaGoldScreen(
                 )
             }
 
-            StatusPanel(marketDataState)
-            ChartPanel(marketDataState, displayedTickSnapshot)
+            StatusPanel(displayedMarketState, brokerSnapshot)
+            ChartPanel(displayedMarketState, displayedTickSnapshot)
 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SectionHeading("ENGINE CONTROL", "6 CORE MODULES")
@@ -117,8 +124,8 @@ fun AfaGoldScreen(
                 }
             }
 
-            AccountPanel(accountMetrics, floatingProfit)
-            OpenPositionsPanel(positionBook, floatingProfit)
+            AccountPanel(accountMetrics, floatingProfit, brokerSnapshot?.account)
+            OpenPositionsPanel(positionBook, floatingProfit, brokerSnapshot?.positions)
             TradeHistoryPanel(historyLoad.getOrNull(), historyLoad.exceptionOrNull())
             Text(
                 "FOUNDATION BUILD  •  LIVE FEED OFF  •  ORDER ROUTING OFF",
@@ -131,8 +138,32 @@ fun AfaGoldScreen(
     }
 }
 
+private fun accountStateLabel(state: AccountDataState?): String = when (state) {
+    null, AccountDataState.Disconnected -> "NOT CONNECTED"
+    is AccountDataState.Rejected -> "REJECTED • ${state.reason.name}"
+    is AccountDataState.Verified -> "VERIFIED • ${state.currency}"
+}
+
+private fun accountStateColor(state: AccountDataState?): Color = when (state) {
+    is AccountDataState.Verified -> Gold
+    is AccountDataState.Rejected -> Color(0xFFE07A63)
+    null, AccountDataState.Disconnected -> Muted
+}
+
+private fun positionStateLabel(state: BrokerPositionDataState?): String = when (state) {
+    null, BrokerPositionDataState.Disconnected -> "NOT CONNECTED"
+    is BrokerPositionDataState.Rejected -> "REJECTED • ${state.reason.name}"
+    is BrokerPositionDataState.Verified -> "RECONCILED"
+}
+
+private fun positionStateColor(state: BrokerPositionDataState?): Color = when (state) {
+    is BrokerPositionDataState.Verified -> Gold
+    is BrokerPositionDataState.Rejected -> Color(0xFFE07A63)
+    null, BrokerPositionDataState.Disconnected -> Muted
+}
+
 @Composable
-private fun StatusPanel(marketDataState: MarketDataState) {
+private fun StatusPanel(marketDataState: MarketDataState, brokerSnapshot: BrokerReadOnlySnapshot?) {
     val feed = when (marketDataState) {
         MarketDataState.Disconnected -> Triple("NOT CONNECTED", Muted, "WAITING FOR BROKER QUOTE")
         is MarketDataState.Rejected -> Triple("QUOTE REJECTED", Color(0xFFE07A63), marketDataState.reason.name)
@@ -150,6 +181,11 @@ private fun StatusPanel(marketDataState: MarketDataState) {
             Text(feed.third, color = Muted, fontSize = 9.sp)
             StatusLine("BROKER", "ALPARI • BRIDGE PENDING", Gold)
             StatusLine("DECISION CORE", "WAIT", Gold)
+            StatusLine("ACCOUNT SNAPSHOT", accountStateLabel(brokerSnapshot?.account), accountStateColor(brokerSnapshot?.account))
+            StatusLine("POSITION SYNC", positionStateLabel(brokerSnapshot?.positions), positionStateColor(brokerSnapshot?.positions))
+            if (brokerSnapshot?.failures?.isNotEmpty() == true) {
+                Text("READ ERRORS • ${brokerSnapshot.failures.joinToString { it.name }}", color = Color(0xFFE07A63), fontSize = 9.sp)
+            }
             StatusLine("LIVE EXECUTION", "DISABLED", Color(0xFFE07A63))
         }
     }
@@ -236,10 +272,14 @@ data class AccountMetrics(
 @Composable
 private fun AccountPanel(
     account: AccountMetrics?,
-    floatingProfit: PortfolioProfitSummary?
+    floatingProfit: PortfolioProfitSummary?,
+    accountState: AccountDataState? = null
 ) {
     val number = remember { java.text.DecimalFormat("+#,##0.00;-#,##0.00;0.00") }
-    fun amount(value: BigDecimal): String = "${number.format(value)} ${account?.currency.orEmpty()}"
+    val verified = accountState as? AccountDataState.Verified
+    val currency = verified?.currency ?: account?.currency.orEmpty()
+    fun amount(value: BigDecimal): String = "${number.format(value)} $currency"
+    fun verifiedAmount(value: Double): String = "${number.format(value)} $currency"
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -247,11 +287,14 @@ private fun AccountPanel(
         colors = CardDefaults.cardColors(containerColor = Panel)
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            SectionHeading("ACCOUNT & RISK", if (account == null) "NO BROKER SNAPSHOT" else account.currency)
+            SectionHeading("ACCOUNT & RISK", verified?.currency ?: account?.currency ?: "NO BROKER SNAPSHOT")
             HorizontalDivider(color = Copper.copy(alpha = 0.45f))
-            StatusLine("BALANCE", account?.let { amount(it.balance) } ?: "WAITING FOR ACCOUNT DATA", Muted)
-            StatusLine("EQUITY", account?.let { amount(it.equity) } ?: "WAITING FOR ACCOUNT DATA", Muted)
-            StatusLine("FREE MARGIN", account?.let { amount(it.freeMargin) } ?: "WAITING FOR ACCOUNT DATA", Muted)
+            StatusLine("BALANCE", verified?.balance?.let(::verifiedAmount) ?: account?.let { amount(it.balance) } ?: "NOT PROVIDED BY BROKER", Muted)
+            StatusLine("EQUITY", verified?.let { verifiedAmount(it.equity) } ?: account?.let { amount(it.equity) } ?: "WAITING FOR ACCOUNT DATA", Muted)
+            StatusLine("FREE MARGIN", verified?.let { verifiedAmount(it.freeMargin) } ?: account?.let { amount(it.freeMargin) } ?: "WAITING FOR ACCOUNT DATA", Muted)
+            if (accountState is AccountDataState.Rejected) {
+                Text("ACCOUNT DATA REJECTED • ${accountState.reason.name}", color = Color(0xFFE07A63), fontSize = 9.sp)
+            }
             val floating = floatingProfit?.netProfitLoss
             StatusLine(
                 "FLOATING NET",
@@ -277,7 +320,8 @@ private fun AccountPanel(
 @Composable
 private fun OpenPositionsPanel(
     book: PositionBook?,
-    floatingProfit: PortfolioProfitSummary?
+    floatingProfit: PortfolioProfitSummary?,
+    brokerPositionState: BrokerPositionDataState? = null
 ) {
     val number = remember { java.text.DecimalFormat("+#,##0.00;-#,##0.00;0.00") }
     val valuations = floatingProfit?.positions?.associate { it.first to it.second.netProfitLoss }.orEmpty()
@@ -325,7 +369,11 @@ private fun OpenPositionsPanel(
                     }
                 }
             }
-            Text("LOCAL POSITION LEDGER • BROKER EXECUTION NOT CONNECTED", color = Muted, fontSize = 9.sp)
+            when (brokerPositionState) {
+                is BrokerPositionDataState.Verified -> Text("BROKER SNAPSHOT RECONCILED • ${brokerPositionState.asOfMillis}", color = Gold, fontSize = 9.sp)
+                is BrokerPositionDataState.Rejected -> Text("BROKER POSITION SNAPSHOT REJECTED • ${brokerPositionState.reason.name}", color = Color(0xFFE07A63), fontSize = 9.sp)
+                BrokerPositionDataState.Disconnected, null -> Text("LOCAL POSITION LEDGER • BROKER EXECUTION NOT CONNECTED", color = Muted, fontSize = 9.sp)
+            }
         }
     }
 }
