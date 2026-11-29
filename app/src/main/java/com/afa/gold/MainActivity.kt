@@ -66,8 +66,8 @@ private fun BrokerConnectionSettings() {
     var saved by remember { mutableStateOf(runCatching { store.load() }.getOrNull() != null) }
     var status by remember {
         mutableStateOf(
-            if (saved) "PROFILE SAVED • BRIDGE CONNECTIVITY PENDING"
-            else "PASTE ONE AFA MT5 CONNECTION CODE"
+            if (saved) "AFA CODE SAVED • ACCOUNT ACTIVATION PENDING"
+            else "PASTE YOUR AFA ACTIVATION CODE"
         )
     }
     Card(
@@ -76,15 +76,14 @@ private fun BrokerConnectionSettings() {
         colors = CardDefaults.cardColors(containerColor = Panel)
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-            SectionHeading("BROKER CONNECTION", "ALPARI • MT5")
-            Text("ONE-PASTE SETUP • No manual server, port, or symbol entry", color = Muted, fontSize = 10.sp)
+            SectionHeading("AFA ACCOUNT", "ONE-TIME ACTIVATION")
+            Text("No broker server, port, password or symbol setup.", color = Muted, fontSize = 10.sp)
             OutlinedTextField(
                 value = pastedCode,
                 onValueChange = { pastedCode = it },
                 modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text("Paste AFA-MT5 connection code here") },
-                minLines = 2,
-                maxLines = 3,
+                placeholder = { Text("AFA1-XXXXX-XXXXX-XXXXX-XXXXX") },
+                singleLine = true,
                 shape = RoundedCornerShape(10.dp),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = Gold,
@@ -103,27 +102,27 @@ private fun BrokerConnectionSettings() {
                     }.onSuccess {
                         saved = true
                         pastedCode = ""
-                        status = "PROFILE SAVED • ${it.symbol} • BRIDGE CONNECTIVITY PENDING"
+                        status = "CODE SAVED • SERVER ACTIVATION NOT YET AVAILABLE"
                     }.onFailure {
-                        status = it.message ?: "INVALID CONNECTION CODE"
+                        status = it.message ?: "INVALID AFA CODE"
                     }
                 },
                 modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Background)
-            ) { Text("VALIDATE & SAVE CONNECTION") }
+            ) { Text("ACTIVATE AFA ACCOUNT") }
             if (saved) {
                 OutlinedButton(
                     onClick = {
                         store.clear()
                         saved = false
-                        status = "CONNECTION PROFILE CLEARED"
+                        status = "AFA CODE CLEARED"
                     },
                     modifier = Modifier.fillMaxWidth()
-                ) { Text("CLEAR SAVED PROFILE") }
+                ) { Text("REMOVE ACTIVATION CODE") }
             }
             Text(status, color = if (saved) Gold else Muted, fontSize = 9.sp)
             Text(
-                "This code is for the AFA bridge only. Never paste your Alpari trading password here.",
+                "Your broker connection is managed by AFA. Never enter your broker password in this field.",
                 color = Muted,
                 fontSize = 9.sp
             )

@@ -4,45 +4,28 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class BrokerConnectionProfileTest {
-    private val token = "Abcdefghijklmnopqrstuvwxyz0123456789"
-
-    @Test fun parsesOnePasteAlpariMt5BridgeProfile() {
-        val profile = BrokerConnectionProfile.parse(
-            "AFA-MT5|1|https://bridge.example.com:8443|$token|xauusd"
-        )
-        assertEquals("https://bridge.example.com:8443", profile.endpoint)
-        assertEquals(token, profile.accessToken)
-        assertEquals("XAUUSD", profile.symbol)
-        assertFalse(profile.safeDescription().contains(token))
+    @Test fun acceptsSingleCustomerActivationCode() {
+        val profile = BrokerConnectionProfile.parse("afa1-abcde-12345-fghij-67890")
+        assertEquals("AFA1-ABCDE-12345-FGHIJ-67890", profile.activationCode)
+        assertFalse(profile.safeDescription().contains(profile.activationCode))
     }
 
-    @Test fun rejectsHttpAndInsecureEndpoint() {
-        assertTrue(runCatching {
-            BrokerConnectionProfile.parse("AFA-MT5|1|http://bridge.example.com|$token|XAUUSD")
-        }.isFailure)
+    @Test fun trimsWhitespaceAndLineBreaks() {
+        val profile = BrokerConnectionProfile.parse("  AFA1-ABCDE-12345-FGHIJ-67890\n")
+        assertEquals("AFA1-ABCDE-12345-FGHIJ-67890", profile.activationCode)
     }
 
-    @Test fun rejectsMalformedVersionAndMissingFields() {
-        assertTrue(runCatching {
-            BrokerConnectionProfile.parse("AFA-MT5|2|https://bridge.example.com|$token|XAUUSD")
-        }.isFailure)
-        assertTrue(runCatching {
-            BrokerConnectionProfile.parse("AFA-MT5|1|https://bridge.example.com|$token")
-        }.isFailure)
-    }
-
-    @Test fun rejectsWeakTokenAndInvalidSymbol() {
-        assertTrue(runCatching {
-            BrokerConnectionProfile.parse("AFA-MT5|1|https://bridge.example.com|short|XAUUSD")
-        }.isFailure)
-        assertTrue(runCatching {
-            BrokerConnectionProfile.parse("AFA-MT5|1|https://bridge.example.com|$token|")
-        }.isFailure)
-    }
-
-    @Test fun rejectsCredentialsEmbeddedInEndpoint() {
-        assertTrue(runCatching {
-            BrokerConnectionProfile.parse("AFA-MT5|1|https://user:pass@bridge.example.com|$token|XAUUSD")
-        }.isFailure)
+    @Test fun rejectsIncompleteOrMalformedCodes() {
+        listOf(
+            "",
+            "AFA-MT5|1|https://bridge.example.com|token|XAUUSD",
+            "AFA1-ABCDE-12345",
+            "AFA1-ABCDE-12345-FGHIJ-6789!",
+            "OTHER-ABCDE-12345-FGHIJ-67890"
+        ).forEach { value ->
+            assertTrue("Should reject: $value", runCatching {
+                BrokerConnectionProfile.parse(value)
+            }.isFailure)
+        }
     }
 }
