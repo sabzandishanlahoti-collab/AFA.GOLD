@@ -71,6 +71,20 @@ class TickCandleBuilderTest {
         )
     }
 
+    @Test
+    fun rejectsAccumulatedVolumeOverflowWithoutCorruptingCandle() {
+        val builder = TickCandleBuilder(2)
+        assertTrue(builder.accept(tick(1_000L, 2700.0, Double.MAX_VALUE)) is TickCandleUpdate.InProgress)
+        assertEquals(
+            TickCandleUpdate.Rejected(TickRejection.INVALID_VOLUME),
+            builder.accept(tick(1_001L, 2701.0, Double.MAX_VALUE))
+        )
+        val result = builder.accept(tick(1_002L, 2702.0, 0.0))
+        assertTrue(result is TickCandleUpdate.Completed)
+        assertEquals(Double.MAX_VALUE, (result as TickCandleUpdate.Completed).candle.tickVolume, 0.0)
+        assertEquals(2, result.candle.tickCount)
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun rejectsInvalidTickCountConfiguration() {
         TickCandleBuilder(0)
