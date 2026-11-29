@@ -50,4 +50,57 @@ class PaperTradingInstrumentIntegrationTest {
             // Expected.
         }
     }
+
+    @Test fun approvedPaperSignalOpensAndStopLossClosesWithNetBalanceAndHistoryUpdated() {
+        val engine = PaperTradingEngine(config)
+        val now = 20_000L
+        val candidate = SignalCandidate(
+            symbol = "XAUUSD",
+            side = PositionSide.LONG,
+            entryPrice = BigDecimal("2000.20"),
+            stopLoss = BigDecimal("1999.00"),
+            takeProfit = BigDecimal("2002.60"),
+            createdAtMillis = now - 1_000L,
+            expiresAtMillis = now + 14_000L,
+            rationale = "Integration test: unanimous six-engine paper approval"
+        )
+        val reports = EngineName.entries.map { name ->
+            EngineReport(name, "Approved for paper integration test", true, EngineApproval.APPROVE)
+        }
+        val evaluation = SignalGate().evaluate(
+            reports = reports,
+            candidate = candidate,
+            quote = com.afa.gold.broker.Quote("XAUUSD", 2000.00, 2000.20, now),
+            expectedSymbol = "XAUUSD",
+            nowMillis = now
+        )
+        assertTrue("Signal must pass all six engine and quote gates", evaluation.accepted)
+
+        val opened = PaperSignalExecutor().execute(
+            evaluation = evaluation,
+            engine = engine,
+            volume = BigDecimal("0.10"),
+            quote = quote,
+            quoteTimestampMillis = now,
+            nowMillis = now
+        )
+        assertTrue("Approved signal must open a paper position", opened.accepted)
+        assertEquals(1, opened.snapshot.book.openPositions.size)
+        assertEquals(1, opened.snapshot.history.deals.size)
+
+        val protected = engine.processProtection(
+            quoteBySymbol = mapOf(
+                "XAUUSD" to PositionMarketQuote(BigDecimal("1998.90"), BigDecimal("1999.10"))
+            ),
+            timestampMillis = now + 1_000L
+        )
+        assertTrue("Valid stop-loss quote should be processed", protected.accepted)
+        assertEquals(listOfNotNull(opened.positionId), protected.triggeredPositionIds)
+        assertTrue(protected.state.book.openPositions.isEmpty())
+        assertEquals(2, protected.state.history.deals.size)
+        assertEquals(BigDecimal("9987.000"), protected.state.balance)
+        assertTrue("Stop-loss must realize a net loss",
+            protected.state.history.summary().netProfitLoss < BigDecimal.ZERO)
+    }
+
 }
