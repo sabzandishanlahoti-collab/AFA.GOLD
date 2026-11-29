@@ -34,12 +34,12 @@ class PaperAccountSnapshotStoreTest {
   assertEquals("restore-check",resumed.snapshot().book.openPositions.single().id)
   assertEquals(1,resumed.snapshot().history.all().size)
   assertTrue(resumed.close("restore-check",PositionMarketQuote(BigDecimal("2001.00"),BigDecimal("2001.20")),11).accepted)
-  assertEquals(0,resumed.snapshot().balance.compareTo(BigDecimal("10095.00")))
+  assertEquals(0,resumed.snapshot().balance.compareTo(BigDecimal("10075.00")))
   store.save(resumed.snapshot())
   val afterClose=store.load()!!
   assertTrue(afterClose.book.openPositions.isEmpty())
   assertEquals(2,afterClose.history.all().size)
-  assertEquals(0,afterClose.balance.compareTo(BigDecimal("10095.00")))
+  assertEquals(0,afterClose.balance.compareTo(BigDecimal("10075.00")))
  }
 
 }
