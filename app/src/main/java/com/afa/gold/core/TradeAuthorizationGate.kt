@@ -24,23 +24,54 @@ enum class AuthorizationRejection {
     POSITION_VOLUME_EXCEEDED,
     AGGREGATE_VOLUME_EXCEEDED,
     ACCOUNT_MODE_UNVERIFIED,
-    NETTING_MODE_REQUIRES_SINGLE_POSITION
+    NETTING_MODE_REQUIRES_SINGLE_POSITION,
+    VOLUME_SIZING_REJECTED
 }
 
 data class TradeAuthorizationResult(
     val authorized: Boolean,
     val rejection: AuthorizationRejection? = null,
-    val approvedVolume: BigDecimal? = null
+    val approvedVolume: BigDecimal? = null,
+    val sizingRejection: VolumeSizingRejection? = null
 )
 
 /**
  * Final fail-closed gate for proposed entries.
  * It authorizes an intent only; it never submits an order to a broker.
- * The requested size must fit the explicit risk-engine approval and account limits.
  */
 class TradeAuthorizationGate(
-    private val decisionCore: DecisionCore = DecisionCore()
+    private val decisionCore: DecisionCore = DecisionCore(),
+    private val volumeCalculator: RiskVolumeCalculator = RiskVolumeCalculator()
 ) {
+    /**
+     * Derives requested volume from a risk budget and trusted instrument loss/volume
+     * specifications, then applies all engine, account and portfolio authorization checks.
+     */
+    fun evaluateSized(
+        reports: List<EngineReport>,
+        side: PositionSide,
+        positionId: String,
+        sizing: VolumeSizingRequest,
+        risk: RiskApproval,
+        positionBook: PositionBook
+    ): TradeAuthorizationResult {
+        if (!risk.approved) return reject(AuthorizationRejection.RISK_NOT_APPROVED)
+        val effectiveMaximum = sizing.maximumVolume.min(risk.maxVolumePerPosition)
+        val sized = volumeCalculator.calculate(sizing.copy(maximumVolume = effectiveMaximum))
+        val volume = sized.volume
+            ?: return TradeAuthorizationResult(
+                authorized = false,
+                rejection = AuthorizationRejection.VOLUME_SIZING_REJECTED,
+                sizingRejection = sized.rejection
+            )
+        return evaluate(
+            reports,
+            TradeProposal(side, volume, positionId),
+            risk,
+            positionBook
+        )
+    }
+
     fun evaluate(
         reports: List<EngineReport>,
         proposal: TradeProposal,
