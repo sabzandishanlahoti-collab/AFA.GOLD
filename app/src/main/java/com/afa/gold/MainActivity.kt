@@ -228,22 +228,14 @@ fun AfaGoldScreen(
     }
     var analysisNowMillis by remember { mutableStateOf(System.currentTimeMillis()) }
     val marketDataPipeline = remember { com.afa.gold.broker.MarketDataPipeline() }
-    val brokerMarket = brokerSnapshot?.market?.let {
-        marketDataPipeline.refresh(it, analysisNowMillis)
-    }
-    val bridgeMarket = bridgeMarketState?.let {
-        marketDataPipeline.refresh(it, analysisNowMillis)
-    }
     // Prefer a fresh broker quote; if it has expired, fall back to a fresh bridge quote.
     // A stale broker snapshot must never mask a usable independently configured bridge.
-    val rawMarketState = when {
-        brokerMarket is MarketDataState.Live -> brokerMarket
-        bridgeMarket is MarketDataState.Live -> bridgeMarket
-        bridgeMarket is MarketDataState.Rejected -> bridgeMarket
-        brokerMarket != null -> brokerMarket
-        bridgeMarket != null -> bridgeMarket
-        else -> marketDataState
-    }
+    val rawMarketState = marketDataPipeline.selectFresh(
+        brokerSnapshot?.market,
+        bridgeMarketState,
+        marketDataState,
+        analysisNowMillis
+    )
     val displayedMarketState = remember(rawMarketState, analysisNowMillis) {
         marketDataPipeline.refresh(rawMarketState, analysisNowMillis)
     }
