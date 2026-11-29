@@ -208,6 +208,11 @@ fun AfaGoldScreen(
     val historyLoad = remember(historyStore) {
         runCatching { historyStore.load() }
     }
+    val paperAccountSnapshotStore = remember(context) {
+        com.afa.gold.core.PaperAccountSnapshotStore(File(context.filesDir, "paper-account.afa"))
+    }
+    fun persistPaperAccount(snapshot: com.afa.gold.core.PaperTradingSnapshot): Boolean =
+        runCatching { paperAccountSnapshotStore.save(snapshot) }.isSuccess
     var selectedWorkspace by remember { mutableStateOf("CHART") }
     var paperSnapshot by remember(paperTradingEngine) {
         mutableStateOf(paperTradingEngine?.snapshot())
@@ -236,7 +241,7 @@ fun AfaGoldScreen(
             } else {
                 val result = paperTradingEngine.close(id, paperQuote, System.currentTimeMillis())
                 paperSnapshot = result.state
-                val persisted = if (result.accepted) runCatching { historyStore.replace(result.state.history) }.isSuccess else true
+                val persisted = if (result.accepted) runCatching { historyStore.replace(result.state.history) }.isSuccess && persistPaperAccount(result.state) else true
                 paperActionStatus = when {
                     !result.accepted -> "PAPER CLOSE REJECTED • ${result.error}"
                     !persisted -> "POSITION CLOSED • HISTORY SAVE FAILED"
@@ -322,10 +327,10 @@ fun AfaGoldScreen(
                             marketSymbol = (displayedMarketState as? MarketDataState.Live)?.symbol,
                             onSnapshot = {
                                 paperSnapshot = it
-                                if (it.history.all().isNotEmpty()) {
-                                    val persisted = runCatching { historyStore.replace(it.history) }.isSuccess
-                                    if (!persisted) paperActionStatus = "PAPER HISTORY SAVE FAILED"
-                                }
+                                val historySaved = runCatching { historyStore.replace(it.history) }.isSuccess
+                                val accountSaved = persistPaperAccount(it)
+                                if (!historySaved || !accountSaved) paperActionStatus = "PAPER ACCOUNT PERSISTENCE FAILED"
+                                else paperActionStatus = "PAPER ACCOUNT SAVED"
                             },
                             onStatus = { paperActionStatus = it }
                         )
