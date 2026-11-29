@@ -19,16 +19,14 @@ func TestActivationHTTPRejectsMalformedBodyAndWrongMethod(t *testing.T) {
 }
 
 func TestActivationHTTPRateLimit(t *testing.T) {
-	handler:=NewActivationHTTPHandler(nil,make([]byte,32))
-	h,ok:=handler.(*activationHTTP)
-	if !ok { t.Fatal("unexpected activation handler type") }
-	h.now=func()time.Time{return time.Unix(1000,0)}
+	h:=&activationHTTP{pepper:make([]byte,32),limits:make(map[string]rateWindow),now:func()time.Time{return time.Unix(1000,0)}}
+	r:=httptest.NewRequest(http.MethodPost,"/v1/device/challenges",strings.NewReader("{}"))
+	r.RemoteAddr="192.0.2.10:12345"
 	for i:=0;i<12;i++ {
 		w:=httptest.NewRecorder()
-		h.ServeHTTP(w,httptest.NewRequest(http.MethodPost,"/v1/device/challenges",strings.NewReader("{}")))
-		if w.Code==http.StatusTooManyRequests { t.Fatalf("limited too early at request %d",i+1) }
+		if !h.allow(w,r) { t.Fatalf("limited too early at request %d",i+1) }
 	}
 	w:=httptest.NewRecorder()
-	h.ServeHTTP(w,httptest.NewRequest(http.MethodPost,"/v1/device/challenges",strings.NewReader("{}")))
+	if h.allow(w,r) { t.Fatal("expected rate limit on request 13") }
 	if w.Code!=http.StatusTooManyRequests { t.Fatalf("expected rate limit, got %d",w.Code) }
 }
