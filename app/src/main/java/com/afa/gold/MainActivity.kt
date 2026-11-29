@@ -19,6 +19,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.afa.gold.broker.MarketDataState
+import com.afa.gold.broker.TickCandleChartSnapshot
+import com.afa.gold.broker.TickCandleState
 import java.util.Locale
 
 private val Gold = Color(0xFFD8AE48)
@@ -35,7 +37,10 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-fun AfaGoldScreen(marketDataState: MarketDataState = MarketDataState.Disconnected) {
+fun AfaGoldScreen(
+    marketDataState: MarketDataState = MarketDataState.Disconnected,
+    tickCandleSnapshot: TickCandleChartSnapshot? = null
+) {
     MaterialTheme {
         Column(
             modifier = Modifier
@@ -62,8 +67,7 @@ fun AfaGoldScreen(marketDataState: MarketDataState = MarketDataState.Disconnecte
             }
 
             StatusPanel(marketDataState)
-
-            ChartPanel(marketDataState)
+            ChartPanel(marketDataState, tickCandleSnapshot)
 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SectionHeading("ENGINE CONTROL", "6 CORE MODULES")
@@ -85,7 +89,6 @@ fun AfaGoldScreen(marketDataState: MarketDataState = MarketDataState.Disconnecte
             }
 
             AccountPanel()
-
             Text(
                 "FOUNDATION BUILD  •  LIVE FEED OFF  •  ORDER ROUTING OFF",
                 color = Muted,
@@ -122,64 +125,67 @@ private fun StatusPanel(marketDataState: MarketDataState) {
 }
 
 @Composable
-private fun ChartPanel(marketDataState: MarketDataState) {
+private fun ChartPanel(
+    marketDataState: MarketDataState,
+    tickCandleSnapshot: TickCandleChartSnapshot?
+) {
     val quote = marketDataState as? MarketDataState.Live
+    val candles = tickCandleSnapshot?.candles.orEmpty()
+    val tickStatus = when (val state = tickCandleSnapshot?.streamState) {
+        null, TickCandleState.Disconnected -> "TICK STREAM DISCONNECTED"
+        is TickCandleState.Building -> "BUILDING ${state.receivedTicks}/${state.targetTicks} TICKS"
+        is TickCandleState.CandleReady -> "TICK CANDLE COMPLETED"
+        is TickCandleState.Rejected -> "TICK REJECTED • ${state.reason.name}"
+    }
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(containerColor = Panel)
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            SectionHeading(if (quote == null) "XAUUSD PRICE CHART" else "XAUUSD VERIFIED QUOTE", "CANDLES: 0")
+            SectionHeading("XAUUSD TICK CHART", "CANDLES: ${candles.size}")
             Box(
-                modifier = Modifier.fillMaxWidth().height(170.dp)
+                modifier = Modifier.fillMaxWidth().height(190.dp)
                     .background(Color(0xFF171A1D), RoundedCornerShape(8.dp)),
                 contentAlignment = Alignment.Center
             ) {
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    val grid = Color(0xFF34393D)
-                    for (i in 1..4) {
-                        val y = size.height * i / 5f
-                        drawLine(grid, Offset(0f, y), Offset(size.width, y), 1f)
+                if (tickCandleSnapshot != null && candles.isNotEmpty()) {
+                    TickCandleChart(tickCandleSnapshot, Modifier.fillMaxSize())
+                } else {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val grid = Color(0xFF34393D)
+                        for (i in 1..4) {
+                            val y = size.height * i / 5f
+                            drawLine(grid, Offset(0f, y), Offset(size.width, y), 1f)
+                        }
+                        for (i in 1..6) {
+                            val x = size.width * i / 7f
+                            drawLine(grid, Offset(x, 0f), Offset(x, size.height), 1f)
+                        }
                     }
-                    for (i in 1..6) {
-                        val x = size.width * i / 7f
-                        drawLine(grid, Offset(x, 0f), Offset(x, size.height), 1f)
-                    }
-                }
-                if (quote == null) {
-                    val rejected = marketDataState as? MarketDataState.Rejected
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
-                            if (rejected == null) "WAITING FOR VERIFIED MARKET DATA" else "LATEST BROKER QUOTE REJECTED",
+                            if (tickCandleSnapshot == null) "WAITING FOR VERIFIED TICK STREAM" else "WAITING FOR COMPLETED TICK CANDLE",
                             color = Gold, fontSize = 11.sp, fontWeight = FontWeight.SemiBold
                         )
                         Text(
-                            rejected?.reason?.name ?: "No synthetic prices or candles are displayed",
+                            "No synthetic prices or candles are displayed",
                             color = Muted, fontSize = 10.sp
                         )
-                    }
-                } else {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("VERIFIED XAUUSD QUOTE", color = Gold, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                        Text(
-                            "BID  " + price(quote.bid) + "     ASK  " + price(quote.ask),
-                            color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold
-                        )
-                        Text(
-                            "SPREAD " + price(quote.spread) + "  •  AGE " + quote.ageMillis + " ms",
-                            color = Muted, fontSize = 10.sp
-                        )
-                        Text("CANDLE HISTORY NOT CONNECTED", color = Muted, fontSize = 9.sp)
                     }
                 }
             }
+            Text(tickStatus, color = Muted, fontSize = 9.sp)
+            if (quote != null) {
+                Text(
+                    "BID  ${price(quote.bid)}     ASK  ${price(quote.ask)}     SPREAD ${price(quote.spread)}",
+                    color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold
+                )
+                Text("VERIFIED QUOTE • AGE ${quote.ageMillis} ms", color = Muted, fontSize = 9.sp)
+            }
             Text(
-                when (marketDataState) {
-                    MarketDataState.Disconnected -> "LIVE FEED DISCONNECTED • NO MARKET VALUES AVAILABLE"
-                    is MarketDataState.Rejected -> "QUOTE BLOCKED BY MARKET DATA GUARD • NO VALUES PUBLISHED"
-                    is MarketDataState.Live -> "QUOTE PASSED VALIDATION • HISTORICAL CANDLE FEED STILL PENDING"
-                },
+                if (candles.isEmpty()) "TICK HISTORY EMPTY • BROKER ADAPTER PENDING"
+                else "BROKER TICK CANDLES • ${candles.last().priceBasis.name} BASIS • LAST ${candles.last().tickCount} TICKS",
                 color = Muted, fontSize = 9.sp, letterSpacing = 0.3.sp
             )
         }
