@@ -43,7 +43,7 @@ class PaperTradingConfigStore(private val file: File) {
     fun load(): PaperTradingConfig? {
         if (!file.exists()) return null
         val values = Properties()
-        try {
+        return try {
             file.inputStream().use(values::load)
             fun required(key: String) = values.getProperty(key) ?: throw IOException("Missing setting: $key")
             val multiplier = required("multiplier").toBigDecimal()
