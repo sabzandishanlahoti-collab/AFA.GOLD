@@ -217,20 +217,33 @@ fun AfaGoldScreen(
     val uiPreferences = remember(context) { context.getSharedPreferences("afa-ui-preferences", android.content.Context.MODE_PRIVATE) }
     var persianUi by remember(uiPreferences) { mutableStateOf(uiPreferences.getBoolean("persian_ui", false)) }
     val bridgeConfigStore = remember(context) { com.afa.gold.broker.ReadOnlyBridgeConfigStore(context) }
+    val tickerAllConfigStore = remember(context) { com.afa.gold.broker.TickerAllConfigStore(context) }
+    var tickerAllConfigRevision by remember { mutableStateOf(0) }
+    val tickerAllConfig = remember(tickerAllConfigStore, tickerAllConfigRevision) { runCatching { tickerAllConfigStore.load() }.getOrNull() }
     var bridgeMarketState by remember { mutableStateOf<MarketDataState?>(null) }
     var bridgeConfigRevision by remember { mutableStateOf(0) }
     val bridgeConfig = remember(bridgeConfigStore, bridgeConfigRevision) { runCatching { bridgeConfigStore.load() }.getOrNull() }
-    val tickStore = remember(bridgeConfig?.symbol) { com.afa.gold.broker.TickCandleChartStore(ticksPerCandle = 20, expectedSymbol = bridgeConfig?.symbol ?: "XAUUSD") }
-    var bridgeTickSnapshot by remember(bridgeConfig?.symbol) { mutableStateOf(tickStore.snapshot()) }
-    LaunchedEffect(bridgeConfig, tickStore) {
+    val activeSymbol = tickerAllConfig?.symbol ?: bridgeConfig?.symbol ?: "XAUUSD"
+    val tickStore = remember(activeSymbol) { com.afa.gold.broker.TickCandleChartStore(ticksPerCandle = 20, expectedSymbol = activeSymbol) }
+    var bridgeTickSnapshot by remember(activeSymbol) { mutableStateOf(tickStore.snapshot()) }
+    LaunchedEffect(bridgeConfig, tickerAllConfig, tickStore) {
         bridgeMarketState = MarketDataState.Disconnected
         bridgeTickSnapshot = tickStore.snapshot()
-        if (bridgeConfig != null) {
+        if (tickerAllConfig != null) {
+            val tickSource = com.afa.gold.broker.TickerAllTickDataPort(tickerAllConfig.apiKey, tickerAllConfig.accountId)
+            tickSource.subscribe(tickerAllConfig.symbol) { tick ->
+                val ask = tick.ask
+                if (ask != null) {
+                    bridgeMarketState = com.afa.gold.broker.MarketDataPipeline(expectedSymbol = tickerAllConfig.symbol)
+                        .evaluate(Quote(tick.symbol, tick.price, ask, tick.timestampMillis), System.currentTimeMillis())
+                    bridgeTickSnapshot = tickStore.onTick(tick)
+                }
+            }
+        } else if (bridgeConfig != null) {
             val quoteSource = com.afa.gold.broker.ReadOnlyHttpQuoteBridge(bridgeConfig.endpoint, bridgeConfig.token, bridgeConfig.symbol)
             launch {
                 com.afa.gold.broker.ReadOnlyQuotePollingSession(
-                    quoteSource,
-                    500L,
+                    quoteSource, 500L,
                     com.afa.gold.broker.MarketDataPipeline(expectedSymbol = bridgeConfig.symbol)
                 ).collect { state -> bridgeMarketState = state }
             }
@@ -544,6 +557,7 @@ fun AfaGoldScreen(
                         BrokerConnectionSettings()
                         LanguageSettingsPanel(persian = persianUi, onChange = { enabled -> persianUi = enabled; uiPreferences.edit().putBoolean("persian_ui", enabled).apply() })
                         CrashJournalPanel()
+                        TickerAllConnectionPanel(onConfigurationChanged = { tickerAllConfigRevision++ }, liveState = bridgeMarketState)
                         ReadOnlyBridgeSettingsPanel(onConfigurationChanged = { bridgeConfigRevision++ })
                     }
                 }
