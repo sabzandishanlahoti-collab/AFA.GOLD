@@ -63,7 +63,7 @@ class PaperSignalExecutor {
         }
         val executablePrice = if (candidate.side == PositionSide.LONG) quote.ask else quote.bid
         if (candidate.entryPrice.compareTo(executablePrice) != 0) return reject(PaperSignalExecutionRejection.ENTRY_PRICE_CHANGED)
-        val id = "AUTO-\${candidate.createdAtMillis}-\${candidate.side.name}-\${candidate.symbol.uppercase()}"
+        val id = "AUTO-${candidate.createdAtMillis}-${candidate.side.name}-${candidate.symbol.uppercase()}"
             .replace(Regex("[^A-Z0-9_-]"), "_")
         if (engine.snapshot().book.positions.any { it.id == id }) return reject(PaperSignalExecutionRejection.DUPLICATE_SIGNAL)
         val opened = engine.open(
