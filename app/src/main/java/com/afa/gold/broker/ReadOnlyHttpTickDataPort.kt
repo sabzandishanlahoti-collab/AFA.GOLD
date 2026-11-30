@@ -54,13 +54,16 @@ class ReadOnlyHttpTickDataPort(
                 val ask = item.optDouble("ask", Double.NaN)
                 val last = item.optDouble("last", Double.NaN)
                 val volume = item.optDouble("volume", 0.0)
-                if (stamp <= 0L || !bid.isFinite() || bid <= 0.0 || !ask.isFinite() || ask < bid ||
-                    !volume.isFinite() || volume < 0.0 || stamp > System.currentTimeMillis() + 1000L ||
-                    System.currentTimeMillis() - stamp > 15_000L) continue
+                val now = System.currentTimeMillis()
+                if (stamp <= 0L || stamp > now + 1000L) continue
+                // Remember even unusable MT5 event rows (for example trade-only ticks
+                // without bid/ask) so an inclusive timestamp query cannot replay them forever.
                 val key = "$stamp|$bid|$ask|$last|$volume"
                 if (!seen.add(key)) continue
-                if (seen.size > 2000) seen.clear()
                 since = maxOf(since, stamp)
+                if (seen.size > 2000) seen.clear()
+                if (!bid.isFinite() || bid <= 0.0 || !ask.isFinite() || ask < bid ||
+                    !volume.isFinite() || volume < 0.0 || now - stamp > 15_000L) continue
                 onTick(MarketTick(symbol, stamp, bid, volume, TickPriceBasis.BID))
             }
             delay(pollMillis)
