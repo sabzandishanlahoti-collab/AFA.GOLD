@@ -524,7 +524,8 @@ fun AfaGoldScreen(
                         )
                         PaperAccountRecoveryPanel(paperSnapshot)
                         BrokerConnectionSettings()
-                        LanguageSettingsPanel(persian = persianUi, onChange = { enabled -> persianUi = enabled; uiPreferences.edit().putBoolean("persian_ui", enabled).apply() })\n                        CrashJournalPanel()
+                        LanguageSettingsPanel(persian = persianUi, onChange = { enabled -> persianUi = enabled; uiPreferences.edit().putBoolean("persian_ui", enabled).apply() })
+                        CrashJournalPanel()
                         ReadOnlyBridgeSettingsPanel(onConfigurationChanged = { bridgeConfigRevision++ })
                     }
                 }
@@ -1382,7 +1383,9 @@ private fun TradingWorkspaceNav(selected: String, persian: Boolean, onSelect: (S
         )
     }
 }
-\n@Composable\nprivate fun CrashJournalPanel() {
+
+@Composable
+private fun CrashJournalPanel() {
     val context = LocalContext.current
     var logText by remember { mutableStateOf(CrashJournal.read(context)) }
     Card(modifier = Modifier.fillMaxWidth().border(1.dp, Neon.copy(alpha = 0.45f), RoundedCornerShape(14.dp)), shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = Panel)) {
