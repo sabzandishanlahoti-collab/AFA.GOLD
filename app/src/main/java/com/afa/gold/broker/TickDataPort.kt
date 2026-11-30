@@ -12,7 +12,9 @@ data class MarketTick(
     val timestampMillis: Long,
     val price: Double,
     val volume: Double,
-    val priceBasis: TickPriceBasis
+    val priceBasis: TickPriceBasis,
+    /** Optional ask side when the source provides a full quote. */
+    val ask: Double? = null
 )
 
 /**
