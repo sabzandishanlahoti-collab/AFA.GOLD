@@ -106,5 +106,5 @@ internal fun parseTickerAllTick(raw: String, expectedSymbol: String, expectedAcc
     val timestamp = runCatching { Instant.parse(json.getString("timestamp")).toEpochMilli() }.getOrNull() ?: return null
     if (timestamp <= 0L) return null
     // TickerAll's documented tick frame has no traded-volume field; do not invent one.
-    return MarketTick(symbol, timestamp, bid, 0.0, TickPriceBasis.BID)
+    return MarketTick(symbol, timestamp, bid, 0.0, TickPriceBasis.BID, ask)
 }
