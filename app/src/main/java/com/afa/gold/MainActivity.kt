@@ -61,6 +61,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.withTimeout
 
 private val Gold = Color(0xFFFFD84D)
 private val Copper = Color(0xFFFF9D42)
@@ -68,6 +72,25 @@ private val Neon = Color(0xFF29E6D0)
 private val Panel = Color(0xFF101C28)
 private val Background = Color(0xFF050A12)
 private val Muted = Color(0xFFE0EAF4)
+
+private suspend fun awaitFirstBridgeTick(config: com.afa.gold.broker.ReadOnlyBridgeConfig): com.afa.gold.broker.MarketTick =
+    withTimeout(5_000L) {
+        coroutineScope {
+            val firstTick = CompletableDeferred<com.afa.gold.broker.MarketTick>()
+            val subscription = launch {
+                com.afa.gold.broker.ReadOnlyHttpTickDataPort(
+                    config.endpoint, config.token, 500L
+                ).subscribe(config.symbol) { tick ->
+                    firstTick.complete(tick)
+                }
+            }
+            try {
+                firstTick.await()
+            } finally {
+                subscription.cancelAndJoin()
+            }
+        }
+    }
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -178,8 +201,17 @@ private fun ReadOnlyBridgeSettingsPanel(onConfigurationChanged: () -> Unit) {
                         onConfigurationChanged()
                         scope.launch {
                             val result=runCatching { com.afa.gold.broker.ReadOnlyHttpQuoteBridge(config.endpoint,config.token,config.symbol).quote() }
-                            status=when(val state=result.getOrElse { MarketDataState.Disconnected }) {
-                                is MarketDataState.Live -> "QUOTE ACCEPTED • ${state.symbol} • BID ${state.bid} • ASK ${state.ask}"
+                            val state=result.getOrElse { MarketDataState.Disconnected }
+                            val tickCheck = if (state is MarketDataState.Live) {
+                                runCatching { awaitFirstBridgeTick(config) }
+                            } else null
+                            status=when(state) {
+                                is MarketDataState.Live -> if (tickCheck?.isSuccess == true) {
+                                    val tick = tickCheck.getOrThrow()
+                                    "QUOTE + TICK VERIFIED • ${state.symbol} • BID ${state.bid} • ASK ${state.ask} • FIRST TICK ${tick.price}"
+                                } else {
+                                    "QUOTE OK • TICK STREAM NOT VERIFIED • CHECK /v1/ticks"
+                                }
                                 is MarketDataState.Rejected -> "QUOTE REJECTED • ${state.reason}"
                                 MarketDataState.Disconnected -> "CONNECTION FAILED • CHECK HTTPS TUNNEL AND DESKTOP BRIDGE"
                             }
