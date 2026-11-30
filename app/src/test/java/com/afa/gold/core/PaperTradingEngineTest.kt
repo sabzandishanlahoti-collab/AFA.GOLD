@@ -135,6 +135,7 @@ class PaperTradingEngineTest {
         assertTrue(result.accepted)
         assertEquals(listOf("L-SL"), result.triggeredPositionIds)
         assertEquals(PositionStatus.CLOSED, result.state.book.positions.single().status)
+        assertEquals(DealReason.STOP_LOSS, result.state.history.all().first().reason)
         assertEquals(0, result.state.balance.compareTo(BigDecimal("9865.00")))
     }
 
