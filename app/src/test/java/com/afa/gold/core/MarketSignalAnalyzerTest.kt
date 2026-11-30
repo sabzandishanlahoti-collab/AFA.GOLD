@@ -159,6 +159,18 @@ class MarketSignalAnalyzerTest {
     }
 
     @Test
+    fun normalGoldSpreadCanPassTheCostFilterWhenRangeAndRiskSupportIt() {
+        val moderateSpread = Quote("XAUUSD", 2002.1, 2002.5, 30_000L)
+        val result = analyzer.evaluate(breakoutCandles(), moderateSpread, 30_000L)
+
+        assertTrue(result.accepted)
+        assertEquals(
+            EngineApproval.APPROVE,
+            result.engineReports.single { it.engine == EngineName.LIQUIDITY }.approval
+        )
+    }
+
+    @Test
     fun spreadProxyCanRejectWithoutPretendingToMeasureOrderBookLiquidity() {
         val wideSpread = Quote("XAUUSD", 2002.0, 2002.6, 30_000L)
         val result = analyzer.evaluate(breakoutCandles(), wideSpread, 30_000L)
