@@ -65,7 +65,12 @@ class PaperSignalExecutor {
         if (candidate.entryPrice.compareTo(executablePrice) != 0) return reject(PaperSignalExecutionRejection.ENTRY_PRICE_CHANGED)
         val id = "AUTO-${candidate.createdAtMillis}-${candidate.side.name}-${candidate.symbol.uppercase()}"
             .replace(Regex("[^A-Z0-9_-]"), "_")
-        if (engine.snapshot().book.positions.any { it.id == id }) return reject(PaperSignalExecutionRejection.DUPLICATE_SIGNAL)
+        val ledger = engine.snapshot()
+        // A signal is single-use even after its position has been closed. Checking only
+        // open positions allowed a still-valid signal to reopen after SL/TP or manual close.
+        val alreadyExecuted = ledger.book.positions.any { it.id == id } ||
+            ledger.history.all().any { it.dealId == "PAPER-$id-IN" }
+        if (alreadyExecuted) return reject(PaperSignalExecutionRejection.DUPLICATE_SIGNAL)
         val opened = engine.open(
             positionId = id, symbol = candidate.symbol, side = candidate.side,
             volume = volume, quote = quote, timestampMillis = nowMillis,
