@@ -49,7 +49,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         parsed = urlparse(self.path)
-        if parsed.path != "/v1/quote":
+        if parsed.path not in ("/v1/quote", "/v1/ticks"):
             self.reply(404, {"connected": False, "error": "not_found"})
             return
         supplied = self.headers.get("Authorization", "")
@@ -61,7 +61,8 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError:
             self.reply(400, {"connected": False, "error": "invalid_query"})
             return
-        if set(params) - {"symbol"}:
+        allowed = {"symbol"} if parsed.path == "/v1/quote" else {"symbol", "sinceMillis", "limit"}
+        if set(params) - allowed:
             self.reply(400, {"connected": False, "error": "invalid_query"})
             return
         symbol_values = params.get("symbol", ["XAUUSD"])
@@ -82,6 +83,33 @@ class Handler(BaseHTTPRequestHandler):
                     return
                 if not info.visible and not mt5.symbol_select(symbol, True):
                     self.reply(503, {"connected": False, "error": "symbol_not_selected"})
+                    return
+                if parsed.path == "/v1/ticks":
+                    try:
+                        since_values = params.get("sinceMillis", [""])
+                        limit_values = params.get("limit", ["200"])
+                        if len(since_values) != 1 or len(limit_values) != 1:
+                            raise ValueError("invalid tick query")
+                        since_ms = int(since_values[0])
+                        limit = int(limit_values[0])
+                        now_ms = int(time.time() * 1000)
+                        if since_ms < now_ms - 60000 or since_ms > now_ms + 1000 or not 1 <= limit <= 500:
+                            raise ValueError("tick query out of bounds")
+                        from datetime import datetime
+                        ticks = mt5.copy_ticks_from(symbol, datetime.fromtimestamp(since_ms / 1000.0), limit, mt5.COPY_TICKS_ALL)
+                        if ticks is None:
+                            self.reply(503, {"connected": False, "error": "ticks_unavailable"})
+                            return
+                        rows = []
+                        for item in ticks:
+                            stamp = int(getattr(item, "time_msc", 0) or 0)
+                            if stamp < since_ms or stamp > now_ms + 1000:
+                                continue
+                            rows.append({"timestampMillis": stamp, "bid": float(item.bid), "ask": float(item.ask),
+                                         "last": float(item.last), "volume": float(item.volume)})
+                        self.reply(200, {"connected": True, "symbol": symbol, "ticks": rows, "source": "MT5"})
+                    except (ValueError, TypeError):
+                        self.reply(400, {"connected": False, "error": "invalid_tick_query"})
                     return
                 tick = mt5.symbol_info_tick(symbol)
                 if tick is None:
