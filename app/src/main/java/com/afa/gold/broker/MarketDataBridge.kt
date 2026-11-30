@@ -6,9 +6,14 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import java.io.IOException
+import java.net.ConnectException
 import java.net.HttpURLConnection
+import java.net.SocketTimeoutException
 import java.net.URL
 import java.net.URLEncoder
+import java.net.UnknownHostException
+import javax.net.ssl.SSLException
 import java.nio.charset.StandardCharsets
 
 /**
@@ -60,10 +65,15 @@ class ReadOnlyHttpQuoteBridge(
             val status = connection.responseCode
             currentCoroutineContext().ensureActive()
             if (status !in 200..299) {
-                // Drain/close the error stream too; disconnect alone is not a reliable
-                // substitute for releasing a response body on every HttpURLConnection.
+                // Preserve a useful, non-secret diagnostic instead of collapsing every
+                // bridge response into a generic DISCONNECTED state.
                 connection.errorStream?.close()
-                return@withContext MarketDataState.Disconnected
+                val reason = if (status == 401 || status == 403) {
+                    QuoteRejection.BRIDGE_UNAUTHORIZED
+                } else {
+                    QuoteRejection.BRIDGE_HTTP_ERROR
+                }
+                return@withContext MarketDataState.Rejected(reason)
             }
 
             val body = connection.inputStream.bufferedReader(StandardCharsets.UTF_8).use { reader ->
@@ -101,8 +111,18 @@ class ReadOnlyHttpQuoteBridge(
         } catch (cancelled: CancellationException) {
             // Never turn lifecycle cancellation into a normal Disconnected result.
             throw cancelled
+        } catch (_: SSLException) {
+            MarketDataState.Rejected(QuoteRejection.BRIDGE_TLS_ERROR)
+        } catch (_: UnknownHostException) {
+            MarketDataState.Rejected(QuoteRejection.BRIDGE_UNREACHABLE)
+        } catch (_: ConnectException) {
+            MarketDataState.Rejected(QuoteRejection.BRIDGE_UNREACHABLE)
+        } catch (_: SocketTimeoutException) {
+            MarketDataState.Rejected(QuoteRejection.BRIDGE_UNREACHABLE)
+        } catch (_: IOException) {
+            MarketDataState.Rejected(QuoteRejection.BRIDGE_UNREACHABLE)
         } catch (_: Exception) {
-            MarketDataState.Disconnected
+            MarketDataState.Rejected(QuoteRejection.BRIDGE_INVALID_RESPONSE)
         } finally {
             connection?.disconnect()
         }
