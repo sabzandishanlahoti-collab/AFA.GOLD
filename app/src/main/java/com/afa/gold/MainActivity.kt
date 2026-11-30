@@ -1381,4 +1381,22 @@ private fun TradingWorkspaceNav(selected: String, persian: Boolean, onSelect: (S
         )
     }
 }
-\n@Composable\nprivate fun CrashJournalPanel() {\n    val context = LocalContext.current\n    var logText by remember { mutableStateOf(CrashJournal.read(context)) }\n    Card(modifier = Modifier.fillMaxWidth().border(1.dp, Neon.copy(alpha = 0.45f), RoundedCornerShape(14.dp)), shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = Panel)) {\n        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {\n            SectionHeading("DIAGNOSTIC LOG", "LOCAL • PRIVATE")\n            Text("اگر برنامه ناگهانی بسته شود، خطا در این فایل ذخیره می‌شود. پس از بازکردن مجدد، گزارش را کپی کنید.", color = Muted, fontSize = 12.sp)\n            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {\n                Button(onClick = { logText = CrashJournal.read(context) }, colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Background)) { Text("READ LOG") }\n                OutlinedButton(onClick = { val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager; clipboard.setPrimaryClip(android.content.ClipData.newPlainText("AFA GOLD crash log", logText)) }) { Text("COPY LOG") }\n                OutlinedButton(onClick = { CrashJournal.clear(context); logText = CrashJournal.read(context) }) { Text("CLEAR") }\n            }\n            Text(logText.takeLast(8000), color = Muted, fontSize = 9.sp)\n        }\n    }\n}\n
+\n@Composable\nprivate fun CrashJournalPanel() {
+    val context = LocalContext.current
+    var logText by remember { mutableStateOf(CrashJournal.read(context)) }
+    Card(modifier = Modifier.fillMaxWidth().border(1.dp, Neon.copy(alpha = 0.45f), RoundedCornerShape(14.dp)), shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = Panel)) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            SectionHeading("DIAGNOSTIC LOG", "LOCAL • PRIVATE")
+            Text("اگر برنامه ناگهانی بسته شود، خطا در این فایل ذخیره می‌شود. پس از بازکردن مجدد، گزارش را کپی کنید.", color = Muted, fontSize = 12.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { logText = CrashJournal.read(context) }, colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Background)) { Text("READ LOG") }
+                OutlinedButton(onClick = {
+                    val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                    clipboard.setPrimaryClip(android.content.ClipData.newPlainText("AFA GOLD crash log", logText))
+                }) { Text("COPY LOG") }
+                OutlinedButton(onClick = { CrashJournal.clear(context); logText = CrashJournal.read(context) }) { Text("CLEAR") }
+            }
+            Text(logText.takeLast(8000), color = Muted, fontSize = 9.sp)
+        }
+    }
+}
