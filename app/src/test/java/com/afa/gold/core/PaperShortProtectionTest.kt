@@ -50,7 +50,7 @@ class PaperShortProtectionTest {
         assertTrue(closed.accepted)
         assertTrue(closed.state.book.openPositions.isEmpty())
         assertEquals(2, closed.state.history.all().size)
-        // $10 gross less $0.40 entry and $0.40 exit costs.
+        // $8 gross less $0.40 entry and $0.40 exit costs.
         assertEquals(0, closed.state.balance.compareTo(BigDecimal("10007.2")))
         assertEquals(0, closed.state.history.all().first().price.compareTo(BigDecimal("1999.20")))
     }
@@ -80,6 +80,7 @@ class PaperShortProtectionTest {
         assertEquals(listOf("SHORT-TP"), protection.triggeredPositionIds)
         assertTrue(protection.state.book.openPositions.isEmpty())
         assertEquals(0, protection.state.balance.compareTo(BigDecimal("10020.2")))
-        assertEquals(0, protection.state.history.all().last().price.compareTo(BigDecimal("1997.90")))
+        assertEquals(0, protection.state.history.all().first().price.compareTo(BigDecimal("1997.90")))
+        assertEquals(DealReason.TAKE_PROFIT, protection.state.history.all().first().reason)
     }
 }
