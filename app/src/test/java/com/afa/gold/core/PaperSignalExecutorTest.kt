@@ -60,6 +60,20 @@ class PaperSignalExecutorTest {
         assertEquals(PaperSignalExecutionRejection.DUPLICATE_SIGNAL, second.rejection)
         assertEquals(1, second.snapshot.book.openPositions.size)
     }
+    @Test fun closedSignalCannotReopenWhileOriginalSignalIsStillValid() {
+        val executor = PaperSignalExecutor()
+        val first = executor.execute(evaluation, engine, BigDecimal("0.10"), quote, 11_000L, 11_000L)
+        assertTrue(first.accepted)
+        val closed = engine.close(first.positionId!!, quote, 11_200L)
+        assertTrue(closed.accepted)
+
+        val repeated = executor.execute(evaluation, engine, BigDecimal("0.10"), quote, 11_300L, 11_300L)
+        assertFalse(repeated.accepted)
+        assertEquals(PaperSignalExecutionRejection.DUPLICATE_SIGNAL, repeated.rejection)
+        assertTrue(repeated.snapshot.book.openPositions.isEmpty())
+        assertEquals(2, repeated.snapshot.history.all().size)
+    }
+
     @Test fun invalidVolumeCannotOpenPosition() {
         val result = PaperSignalExecutor().execute(evaluation, engine, BigDecimal("0.015"), quote, 11_000L, 11_000L)
         assertFalse(result.accepted)
