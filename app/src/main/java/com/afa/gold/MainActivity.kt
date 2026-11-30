@@ -228,7 +228,11 @@ fun AfaGoldScreen(
         if (bridgeConfig != null) {
             val quoteSource = com.afa.gold.broker.ReadOnlyHttpQuoteBridge(bridgeConfig.endpoint, bridgeConfig.token, bridgeConfig.symbol)
             launch {
-                com.afa.gold.broker.ReadOnlyQuotePollingSession(quoteSource, 500L).collect { state -> bridgeMarketState = state }
+                com.afa.gold.broker.ReadOnlyQuotePollingSession(
+                    quoteSource,
+                    500L,
+                    com.afa.gold.broker.MarketDataPipeline(expectedSymbol = bridgeConfig.symbol)
+                ).collect { state -> bridgeMarketState = state }
             }
             val tickSource = com.afa.gold.broker.ReadOnlyHttpTickDataPort(bridgeConfig.endpoint, bridgeConfig.token, 500L)
             com.afa.gold.broker.TickCandleStreamSession(tickSource, bridgeConfig.symbol, tickStore).collect { snapshot ->
@@ -243,7 +247,9 @@ fun AfaGoldScreen(
     val injectedTickSnapshot by snapshotSource.collectAsState(initial = tickCandleSnapshot)
     val displayedTickSnapshot = tickCandleSnapshots?.let { injectedTickSnapshot } ?: bridgeTickSnapshot
     var analysisNowMillis by remember { mutableStateOf(System.currentTimeMillis()) }
-    val marketDataPipeline = remember { com.afa.gold.broker.MarketDataPipeline() }
+    val marketDataPipeline = remember(bridgeConfig?.symbol) {
+        com.afa.gold.broker.MarketDataPipeline(expectedSymbol = bridgeConfig?.symbol ?: "XAUUSD")
+    }
     // Prefer a fresh broker quote; if it has expired, fall back to a fresh bridge quote.
     // A stale broker snapshot must never mask a usable independently configured bridge.
     val rawMarketState = marketDataPipeline.selectFresh(
