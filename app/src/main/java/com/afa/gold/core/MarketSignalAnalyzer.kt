@@ -287,7 +287,7 @@ class MarketSignalAnalyzer(
         const val STRUCTURE_LOOKBACK = 10
         const val STOP_LOOKBACK = 5
         const val FLOW_THRESHOLD = 0.30
-        const val MAX_SPREAD_TO_ATR = 0.12
+        const val MAX_SPREAD_TO_ATR = 0.50
         const val MAX_CANDLE_RANGE_TO_ATR = 2.5
         const val MAX_STOP_TO_ATR = 3.0
         const val MIN_RISK_TO_SPREAD = 2.0
