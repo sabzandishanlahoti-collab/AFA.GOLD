@@ -1,0 +1,84 @@
+package com.afa.gold.broker
+
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+import java.nio.charset.StandardCharsets
+
+/** Polls the companion read-only MT5 tick endpoint; forwards broker-originated BID ticks only. */
+class ReadOnlyHttpTickDataPort(
+    private val baseUrl: String,
+    private val bearerToken: String,
+    private val pollMillis: Long = 500L,
+    private val maxTicksPerPoll: Int = 200
+) : TickDataPort {
+    private val root: URL
+    init {
+        val u = runCatching { URL(baseUrl) }.getOrNull()
+        require(u != null && u.protocol.equals("https", true) && u.host.isNotBlank() &&
+            u.userInfo == null && u.query == null && u.ref == null) { "Tick bridge must be HTTPS." }
+        require(bearerToken.length in 24..256 && bearerToken.matches(Regex("[A-Za-z0-9._~-]+")))
+        require(pollMillis in 250L..5000L && maxTicksPerPoll in 1..500)
+        root = u
+    }
+
+    override suspend fun subscribe(symbol: String, onTick: (MarketTick) -> Unit) {
+        require(symbol.isNotBlank() && symbol.length <= 32)
+        var since = System.currentTimeMillis() - 3_000L
+        val seen = LinkedHashSet<String>()
+        while (true) {
+            val payload = fetch(symbol, since)
+            val ticks = payload.optJSONArray("ticks") ?: throw IllegalStateException("Tick payload missing.")
+            for (i in 0 until ticks.length()) {
+                val item = ticks.optJSONObject(i) ?: continue
+                val stamp = item.optLong("timestampMillis", 0L)
+                val bid = item.optDouble("bid", Double.NaN)
+                val ask = item.optDouble("ask", Double.NaN)
+                val last = item.optDouble("last", Double.NaN)
+                val volume = item.optDouble("volume", 0.0)
+                if (stamp <= 0L || !bid.isFinite() || bid <= 0.0 || !ask.isFinite() || ask < bid ||
+                    !volume.isFinite() || volume < 0.0 || stamp > System.currentTimeMillis() + 1000L ||
+                    System.currentTimeMillis() - stamp > 15_000L) continue
+                val key = "$stamp|$bid|$ask|$last|$volume"
+                if (!seen.add(key)) continue
+                if (seen.size > 2000) seen.clear()
+                since = maxOf(since, stamp)
+                onTick(MarketTick(symbol, stamp, bid, volume, TickPriceBasis.BID))
+            }
+            delay(pollMillis)
+        }
+    }
+
+    private suspend fun fetch(symbol: String, sinceMillis: Long): JSONObject = withContext(Dispatchers.IO) {
+        var connection: HttpURLConnection? = null
+        try {
+            val encoded = URLEncoder.encode(symbol, StandardCharsets.UTF_8.name())
+            val url = URL(root.toExternalForm().trimEnd('/') + "/v1/ticks?symbol=" + encoded +
+                "&sinceMillis=" + sinceMillis + "&limit=" + maxTicksPerPoll)
+            connection = (url.openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"; instanceFollowRedirects = false
+                connectTimeout = 3000; readTimeout = 3000; useCaches = false
+                setRequestProperty("Accept", "application/json")
+                setRequestProperty("Authorization", "Bearer " + bearerToken)
+                setRequestProperty("Cache-Control", "no-store")
+            }
+            if (connection.responseCode !in 200..299) {
+                connection.errorStream?.close()
+                throw IllegalStateException("Tick bridge HTTP failure.")
+            }
+            val body = connection.inputStream.bufferedReader(StandardCharsets.UTF_8).use { it.readText() }
+            require(body.length <= 128_000) { "Tick response exceeds limit." }
+            val json = JSONObject(body)
+            require(json.optBoolean("connected", false) && json.optString("symbol").equals(symbol, true)) {
+                "Tick bridge rejected request."
+            }
+            json
+        } catch (cancelled: CancellationException) { throw cancelled }
+        finally { connection?.disconnect() }
+    }
+}
