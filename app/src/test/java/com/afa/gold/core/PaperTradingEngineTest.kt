@@ -105,6 +105,35 @@ class PaperTradingEngineTest {
         assertEquals(0, account.equity.compareTo(BigDecimal("10075.00")))
     }
 
+    @Test fun floatingEquityUsesAskForShortAndIncludesBothSidesCosts() {
+        val engine = PaperTradingEngine(config)
+        assertTrue(engine.open("S-FLOAT", "XAUUSD", PositionSide.SHORT, BigDecimal.ONE, quote, 1).accepted)
+        val account = engine.accountSnapshot(mapOf(
+            "XAUUSD" to PositionMarketQuote(BigDecimal("1999.00"), BigDecimal("1999.20"))
+        ))
+        // $80 gross less $2.50 opening and $2.50 estimated closing costs.
+        assertEquals(0, account.floatingNetProfitLoss.compareTo(BigDecimal("75.00")))
+        assertEquals(0, account.equity.compareTo(BigDecimal("10075.00")))
+    }
+
+    @Test fun shortStopLossTriggersOnAskAndRecordsStopLossReason() {
+        val engine = PaperTradingEngine(config)
+        assertTrue(engine.open(
+            "S-SL", "XAUUSD", PositionSide.SHORT, BigDecimal.ONE, quote, 1,
+            stopLoss = BigDecimal("2001.00"), takeProfit = BigDecimal("1990.00")
+        ).accepted)
+        val result = engine.processProtection(
+            mapOf("XAUUSD" to PositionMarketQuote(BigDecimal("2001.00"), BigDecimal("2001.20"))),
+            2
+        )
+        assertTrue(result.accepted)
+        assertEquals(listOf("S-SL"), result.triggeredPositionIds)
+        assertEquals(PositionStatus.CLOSED, result.state.book.positions.single().status)
+        assertEquals(DealReason.STOP_LOSS, result.state.history.all().first().reason)
+        assertEquals(0, result.state.history.all().first().price.compareTo(BigDecimal("2001.20")))
+        assertEquals(0, result.state.balance.compareTo(BigDecimal("9875.00")))
+    }
+
     @Test fun missingQuoteDoesNotInventFloatingProfit() {
         val engine = PaperTradingEngine(config)
         assertTrue(engine.open("L1", "XAUUSD", PositionSide.LONG, BigDecimal.ONE, quote, 1).accepted)
