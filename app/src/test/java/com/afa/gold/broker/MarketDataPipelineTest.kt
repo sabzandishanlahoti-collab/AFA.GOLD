@@ -73,6 +73,12 @@ class MarketDataPipelineTest {
     }
 
     @Test
+    fun bridgeTransportFailureRemainsVisibleToStatusPanel() {
+        val failure = MarketDataState.Rejected(QuoteRejection.BRIDGE_UNREACHABLE)
+        assertEquals(failure, pipeline.refresh(failure, now))
+    }
+
+    @Test
     fun invalidSymbolNeverBecomesLive() {
         val state = pipeline.evaluate(Quote("EURUSD", 1.08, 1.081, now), now)
         assertEquals(
