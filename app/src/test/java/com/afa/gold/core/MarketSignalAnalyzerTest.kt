@@ -50,6 +50,23 @@ class MarketSignalAnalyzerTest {
     }
 
     @Test
+    fun configuredBrokerSymbolWithSuffixCanProduceSignal() {
+        val brokerSymbol = "XAUUSD.a"
+        val candles = breakoutCandles().map { it.copy(symbol = brokerSymbol) }
+        val brokerQuote = Quote(brokerSymbol, 2002.5, 2002.6, 30_000L)
+
+        val result = analyzer.evaluate(
+            candles = candles,
+            quote = brokerQuote,
+            nowMillis = 30_000L,
+            expectedSymbol = brokerSymbol
+        )
+
+        assertTrue(result.accepted)
+        assertEquals(brokerSymbol, result.candidate?.symbol)
+    }
+
+    @Test
     fun insufficientCandlesKeepAllEnginesPending() {
         val result = analyzer.evaluate(breakoutCandles().take(10), quote(), 30_000L)
         assertFalse(result.accepted)
