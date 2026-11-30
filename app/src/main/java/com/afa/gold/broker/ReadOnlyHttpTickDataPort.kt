@@ -30,7 +30,9 @@ class ReadOnlyHttpTickDataPort(
     override suspend fun subscribe(symbol: String, onTick: (MarketTick) -> Unit) {
         require(symbol.isNotBlank() && symbol.length <= 32)
         var since = System.currentTimeMillis() - 3_000L
-        val seen = LinkedHashSet<String>()
+        // Only the current cursor millisecond can be replayed by the inclusive MT5 query.
+        // Keep all event identities at that millisecond; older rows are behind the cursor.
+        val seenAtCursorMillis = HashSet<String>()
         var retryDelay = pollMillis
         while (true) {
             val payload = try {
@@ -55,13 +57,16 @@ class ReadOnlyHttpTickDataPort(
                 val last = item.optDouble("last", Double.NaN)
                 val volume = item.optDouble("volume", 0.0)
                 val now = System.currentTimeMillis()
-                if (stamp <= 0L || stamp > now + 1000L) continue
-                // Remember even unusable MT5 event rows (for example trade-only ticks
-                // without bid/ask) so an inclusive timestamp query cannot replay them forever.
+                if (stamp <= 0L || stamp > now + 1000L || stamp < since) continue
+                // MT5's since-time query is inclusive. Advance monotonically and retain
+                // every distinct event at the current millisecond, even during bursts.
+                if (stamp > since) {
+                    since = stamp
+                    seenAtCursorMillis.clear()
+                }
                 val key = "$stamp|$bid|$ask|$last|$volume"
-                if (!seen.add(key)) continue
-                since = maxOf(since, stamp)
-                if (seen.size > 2000) seen.clear()
+                if (!seenAtCursorMillis.add(key)) continue
+                // Also consume unusable event rows so they cannot pin the inclusive cursor.
                 if (!bid.isFinite() || bid <= 0.0 || !ask.isFinite() || ask < bid ||
                     !volume.isFinite() || volume < 0.0 || now - stamp > 15_000L) continue
                 onTick(MarketTick(symbol, stamp, bid, volume, TickPriceBasis.BID))
