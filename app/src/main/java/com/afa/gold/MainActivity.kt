@@ -72,7 +72,8 @@ private val Muted = Color(0xFFE0EAF4)
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        CrashJournal.install(applicationContext)\n        setContent { AfaGoldScreen() }
+        CrashJournal.install(applicationContext)
+        setContent { AfaGoldScreen() }
     }
 }
 
