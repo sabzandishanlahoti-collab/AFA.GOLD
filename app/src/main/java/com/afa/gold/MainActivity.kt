@@ -151,6 +151,79 @@ private fun BrokerConnectionSettings() {
 
 
 @Composable
+private fun TickerAllConnectionPanel(
+    onConfigurationChanged: () -> Unit,
+    liveState: MarketDataState?
+) {
+    val context = LocalContext.current
+    val store = remember(context) { com.afa.gold.broker.TickerAllConfigStore(context) }
+    val savedConfig = remember(store) { runCatching { store.load() }.getOrNull() }
+    var apiKey by remember(savedConfig) { mutableStateOf(savedConfig?.apiKey ?: "") }
+    var accountId by remember(savedConfig) { mutableStateOf(savedConfig?.accountId ?: "") }
+    var symbol by remember(savedConfig) { mutableStateOf(savedConfig?.symbol ?: "XAUUSD") }
+    var status by remember(savedConfig) {
+        mutableStateOf(if (savedConfig != null) "CONFIG SAVED • WAITING FOR BROKER TICKS" else "FREE DEMO FEED NOT CONFIGURED")
+    }
+    Card(
+        modifier = Modifier.fillMaxWidth().border(1.dp, Neon.copy(alpha = 0.35f), RoundedCornerShape(14.dp)),
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(containerColor = Panel)
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            SectionHeading("TICKERALL • MT5 DEMO", "FREE PLAN • HTTPS + WEBSOCKET")
+            Text("Connect your Alpari MT5 demo in the TickerAll dashboard first. Then paste its API key and account ID here. Do not enter your Alpari password in AFA.", color = Muted, fontSize = 12.sp)
+            OutlinedTextField(
+                value = apiKey, onValueChange = { apiKey = it.trim() },
+                modifier = Modifier.fillMaxWidth(), label = { Text("TickerAll API key") },
+                singleLine = true, visualTransformation = PasswordVisualTransformation()
+            )
+            OutlinedTextField(
+                value = accountId, onValueChange = { accountId = it.trim() },
+                modifier = Modifier.fillMaxWidth(), label = { Text("Broker account ID (acc_...)") },
+                singleLine = true
+            )
+            OutlinedTextField(
+                value = symbol, onValueChange = { symbol = it.trim() },
+                modifier = Modifier.fillMaxWidth(), label = { Text("Alpari symbol") },
+                singleLine = true
+            )
+            Button(
+                modifier = Modifier.fillMaxWidth(),
+                onClick = {
+                    runCatching {
+                        val config = com.afa.gold.broker.TickerAllConfig(apiKey, accountId, symbol)
+                        store.save(config)
+                    }.onSuccess {
+                        status = "SAVED • WAITING FOR FIRST LIVE TICK"
+                        onConfigurationChanged()
+                    }.onFailure {
+                        status = it.message ?: "INVALID TICKERALL CONFIGURATION"
+                    }
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Background)
+            ) { Text("SAVE & CONNECT DEMO FEED") }
+            OutlinedButton(
+                modifier = Modifier.fillMaxWidth(),
+                onClick = {
+                    runCatching { store.clear() }.onSuccess {
+                        apiKey = ""; accountId = ""; symbol = "XAUUSD"
+                        status = "TICKERALL CONFIGURATION CLEARED"
+                        onConfigurationChanged()
+                    }.onFailure { status = it.message ?: "CLEAR FAILED" }
+                }
+            ) { Text("CLEAR TICKERALL CONFIGURATION") }
+            val live = liveState as? MarketDataState.Live
+            if (live != null) {
+                Text("LIVE TICK ACCEPTED • ${live.symbol} • BID ${live.bid} • ASK ${live.ask}", color = Neon, fontSize = 11.sp)
+            } else {
+                Text(status, color = Gold, fontSize = 11.sp)
+            }
+            Text("Free plan demo streaming only. AFA does not send orders through this adapter yet. The feed reports bid/ask; it does not supply traded volume.", color = Muted, fontSize = 10.sp)
+        }
+    }
+}
+
+@Composable
 private fun ReadOnlyBridgeSettingsPanel(onConfigurationChanged: () -> Unit) {
     val context = LocalContext.current
     val store = remember(context) { com.afa.gold.broker.ReadOnlyBridgeConfigStore(context) }
