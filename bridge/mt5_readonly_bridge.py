@@ -93,8 +93,10 @@ class Handler(BaseHTTPRequestHandler):
                         since_ms = int(since_values[0])
                         limit = int(limit_values[0])
                         now_ms = int(time.time() * 1000)
-                        if since_ms < now_ms - 60000 or since_ms > now_ms + 1000 or not 1 <= limit <= 500:
+                        if since_ms < 0 or since_ms > now_ms + 1000 or not 1 <= limit <= 500:
                             raise ValueError("tick query out of bounds")
+                        # Bound historical catch-up while allowing clients to reconnect after outages.
+                        since_ms = max(since_ms, now_ms - 60000)
                         from datetime import datetime
                         ticks = mt5.copy_ticks_from(symbol, datetime.fromtimestamp(since_ms / 1000.0), mt5.COPY_TICKS_ALL, limit)
                         if ticks is None:
