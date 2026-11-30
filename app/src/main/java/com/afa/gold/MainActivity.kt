@@ -200,10 +200,24 @@ private fun ReadOnlyBridgeSettingsPanel(onConfigurationChanged: () -> Unit) {
                         busy=true; status="TESTING READ-ONLY QUOTE…"
                         onConfigurationChanged()
                         scope.launch {
-                            val result=runCatching { com.afa.gold.broker.ReadOnlyHttpQuoteBridge(config.endpoint,config.token,config.symbol).quote() }
-                            val state=result.getOrElse { MarketDataState.Disconnected }
+                            val result = try {
+                                Result.success(com.afa.gold.broker.ReadOnlyHttpQuoteBridge(config.endpoint, config.token, config.symbol).quote())
+                            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                                throw cancelled
+                            } catch (error: Exception) {
+                                Result.failure(error)
+                            }
+                            val state = result.getOrElse { MarketDataState.Disconnected }
                             val tickCheck = if (state is MarketDataState.Live) {
-                                runCatching { awaitFirstBridgeTick(config) }
+                                try {
+                                    Result.success(awaitFirstBridgeTick(config))
+                                } catch (timeout: kotlinx.coroutines.TimeoutCancellationException) {
+                                    Result.failure(timeout)
+                                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                                    throw cancelled
+                                } catch (error: Exception) {
+                                    Result.failure(error)
+                                }
                             } else null
                             status=when(state) {
                                 is MarketDataState.Live -> if (tickCheck?.isSuccess == true) {
@@ -223,7 +237,7 @@ private fun ReadOnlyBridgeSettingsPanel(onConfigurationChanged: () -> Unit) {
             OutlinedButton(modifier=Modifier.fillMaxWidth(), onClick={
                 runCatching { store.clear() }.onSuccess { endpoint=""; token=""; symbol="XAUUSD"; status="CONFIGURATION CLEARED"; onConfigurationChanged() }.onFailure { status=it.message ?: "CLEAR FAILED" }
             }) { Text("CLEAR SAVED BRIDGE") }
-            Text(status, color=if(status.startsWith("QUOTE ACCEPTED")) Gold else Muted, fontSize=10.sp)
+            Text(status, color=if(status.startsWith("QUOTE + TICK VERIFIED")) Gold else Muted, fontSize=10.sp)
             Text("This test does not feed trading signals, execute orders, or claim a persistent live connection.", color=Muted, fontSize=9.sp)
         }
     }
