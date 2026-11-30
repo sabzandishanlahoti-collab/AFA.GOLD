@@ -211,11 +211,6 @@ fun AfaGoldScreen(
     injectedPaperTradingEngine: PaperTradingEngine? = null,
     signalEvaluation: SignalEvaluation? = null
 ) {
-    val fallbackSnapshotFlow: Flow<TickCandleChartSnapshot?> = remember(tickCandleSnapshot) {
-        flowOf(tickCandleSnapshot)
-    }
-    val snapshotSource: Flow<TickCandleChartSnapshot?> = tickCandleSnapshots ?: fallbackSnapshotFlow
-    val displayedTickSnapshot by snapshotSource.collectAsState(initial = tickCandleSnapshot)
     val brokerSnapshotFlow: Flow<BrokerReadOnlySnapshot?> = brokerReadOnlySnapshots ?: remember { flowOf(null) }
     val brokerSnapshot by brokerSnapshotFlow.collectAsState(initial = null)
     val context = LocalContext.current
@@ -225,13 +220,28 @@ fun AfaGoldScreen(
     var bridgeMarketState by remember { mutableStateOf<MarketDataState?>(null) }
     var bridgeConfigRevision by remember { mutableStateOf(0) }
     val bridgeConfig = remember(bridgeConfigStore, bridgeConfigRevision) { runCatching { bridgeConfigStore.load() }.getOrNull() }
-    LaunchedEffect(bridgeConfig) {
+    val tickStore = remember(bridgeConfig?.symbol) { com.afa.gold.broker.TickCandleChartStore(ticksPerCandle = 20, expectedSymbol = bridgeConfig?.symbol ?: "XAUUSD") }
+    var bridgeTickSnapshot by remember(bridgeConfig?.symbol) { mutableStateOf(tickStore.snapshot()) }
+    LaunchedEffect(bridgeConfig, tickStore) {
         bridgeMarketState = MarketDataState.Disconnected
+        bridgeTickSnapshot = tickStore.snapshot()
         if (bridgeConfig != null) {
-            val source = com.afa.gold.broker.ReadOnlyHttpQuoteBridge(bridgeConfig.endpoint, bridgeConfig.token, bridgeConfig.symbol)
-            com.afa.gold.broker.ReadOnlyQuotePollingSession(source, 500L).collect { state -> bridgeMarketState = state }
+            val quoteSource = com.afa.gold.broker.ReadOnlyHttpQuoteBridge(bridgeConfig.endpoint, bridgeConfig.token, bridgeConfig.symbol)
+            launch {
+                com.afa.gold.broker.ReadOnlyQuotePollingSession(quoteSource, 500L).collect { state -> bridgeMarketState = state }
+            }
+            val tickSource = com.afa.gold.broker.ReadOnlyHttpTickDataPort(bridgeConfig.endpoint, bridgeConfig.token, 500L)
+            com.afa.gold.broker.TickCandleStreamSession(tickSource, bridgeConfig.symbol, tickStore).collect { snapshot ->
+                bridgeTickSnapshot = snapshot
+            }
         }
     }
+    val fallbackSnapshotFlow: Flow<TickCandleChartSnapshot?> = remember(tickCandleSnapshot) {
+        flowOf(tickCandleSnapshot)
+    }
+    val snapshotSource: Flow<TickCandleChartSnapshot?> = tickCandleSnapshots ?: fallbackSnapshotFlow
+    val injectedTickSnapshot by snapshotSource.collectAsState(initial = tickCandleSnapshot)
+    val displayedTickSnapshot = tickCandleSnapshots?.let { injectedTickSnapshot } ?: bridgeTickSnapshot
     var analysisNowMillis by remember { mutableStateOf(System.currentTimeMillis()) }
     val marketDataPipeline = remember { com.afa.gold.broker.MarketDataPipeline() }
     // Prefer a fresh broker quote; if it has expired, fall back to a fresh bridge quote.
