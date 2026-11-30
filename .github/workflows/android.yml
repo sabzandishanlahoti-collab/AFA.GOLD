@@ -1,7 +1,7 @@
 name: AFA GOLD Android Tests and Demo APK
 on:
   push:
-    branches: [ main, fix/quote-polling-cancellation-state ]
+    branches: [ main, fix/quote-polling-cancellation-state, stabilize/remove-unverified-tickerall ]
   workflow_dispatch:
 concurrency:
   group: afa-gold-android-build
