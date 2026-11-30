@@ -177,7 +177,8 @@ class PaperTradingEngine(
     fun close(
         positionId: String,
         quote: PositionMarketQuote,
-        timestampMillis: Long
+        timestampMillis: Long,
+        reason: DealReason = DealReason.CLIENT
     ): PaperTradingResult {
         if (!validQuote(quote) || timestampMillis < 0) return result(PaperTradingError.INVALID_QUOTE)
         val position = book.openPositions.firstOrNull { it.id == positionId }
@@ -216,7 +217,7 @@ class PaperTradingEngine(
             commission = exitCommission,
             fees = exitFees,
             timestampMillis = timestampMillis,
-            reason = DealReason.CLIENT
+            reason = reason
         )
         book = mutation.book
         deals = deals.append(deal)
@@ -288,20 +289,25 @@ class PaperTradingEngine(
             }
             position.id to quote
         }
-        val triggered = protected.filter { position ->
+        val triggered = protected.mapNotNull { position ->
             val quote = quotes.getValue(position.id)
-            when (position.side) {
-                PositionSide.LONG ->
-                    (position.stopLoss != null && quote.bid <= position.stopLoss) ||
-                        (position.takeProfit != null && quote.bid >= position.takeProfit)
-                PositionSide.SHORT ->
-                    (position.stopLoss != null && quote.ask >= position.stopLoss) ||
-                        (position.takeProfit != null && quote.ask <= position.takeProfit)
+            val reason = when (position.side) {
+                PositionSide.LONG -> when {
+                    position.stopLoss != null && quote.bid <= position.stopLoss -> DealReason.STOP_LOSS
+                    position.takeProfit != null && quote.bid >= position.takeProfit -> DealReason.TAKE_PROFIT
+                    else -> null
+                }
+                PositionSide.SHORT -> when {
+                    position.stopLoss != null && quote.ask >= position.stopLoss -> DealReason.STOP_LOSS
+                    position.takeProfit != null && quote.ask <= position.takeProfit -> DealReason.TAKE_PROFIT
+                    else -> null
+                }
             }
+            reason?.let { position to it }
         }
         val closed = mutableListOf<String>()
-        for (position in triggered) {
-            val result = close(position.id, quotes.getValue(position.id), timestampMillis)
+        for ((position, reason) in triggered) {
+            val result = close(position.id, quotes.getValue(position.id), timestampMillis, reason)
             if (!result.accepted) {
                 return PaperProtectionResult(false, closed, result.error, snapshot())
             }
