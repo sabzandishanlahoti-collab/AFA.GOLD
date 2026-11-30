@@ -304,13 +304,18 @@ fun AfaGoldScreen(
         bridgeTickSnapshot = tickStore.snapshot()
         if (tickerAllConfig != null) {
             val tickSource = com.afa.gold.broker.TickerAllTickDataPort(tickerAllConfig.apiKey, tickerAllConfig.accountId)
-            tickSource.subscribe(tickerAllConfig.symbol) { tick ->
-                val ask = tick.ask
-                if (ask != null) {
-                    bridgeMarketState = com.afa.gold.broker.MarketDataPipeline(expectedSymbol = tickerAllConfig.symbol)
-                        .evaluate(Quote(tick.symbol, tick.price, ask, tick.timestampMillis), System.currentTimeMillis())
-                    bridgeTickSnapshot = tickStore.onTick(tick)
+            try {
+                tickSource.subscribe(tickerAllConfig.symbol) { tick ->
+                    val ask = tick.ask
+                    if (ask != null) {
+                        bridgeMarketState = com.afa.gold.broker.MarketDataPipeline(expectedSymbol = tickerAllConfig.symbol)
+                            .evaluate(Quote(tick.symbol, tick.price, ask, tick.timestampMillis), System.currentTimeMillis())
+                        bridgeTickSnapshot = tickStore.onTick(tick)
+                    }
                 }
+            } finally {
+                bridgeTickSnapshot = tickStore.disconnect()
+                bridgeMarketState = MarketDataState.Disconnected
             }
         } else if (bridgeConfig != null) {
             val quoteSource = com.afa.gold.broker.ReadOnlyHttpQuoteBridge(bridgeConfig.endpoint, bridgeConfig.token, bridgeConfig.symbol)
@@ -637,7 +642,7 @@ fun AfaGoldScreen(
             }
             TradingWorkspaceNav(selectedWorkspace, persianUi) { selectedWorkspace = it }
             Text(
-                "FOUNDATION BUILD  •  LIVE FEED OFF  •  ORDER ROUTING OFF",
+                if (displayedMarketState is MarketDataState.Live) "DEMO MARKET FEED • ORDER ROUTING OFF" else "FOUNDATION BUILD • LIVE FEED OFF • ORDER ROUTING OFF",
                 color = Muted,
                 fontSize = 9.sp,
                 letterSpacing = 0.5.sp,
