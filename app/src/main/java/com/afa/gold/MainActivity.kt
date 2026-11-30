@@ -274,7 +274,8 @@ fun AfaGoldScreen(
         signalEvaluation ?: signalAnalyzer.evaluate(
             candles = displayedTickSnapshot?.candles.orEmpty(),
             quote = analysisQuote,
-            nowMillis = System.currentTimeMillis()
+            nowMillis = System.currentTimeMillis(),
+            expectedSymbol = bridgeConfig?.symbol ?: "XAUUSD"
         )
     }
     val latestCandleCloseTime = displayedTickSnapshot?.candles?.lastOrNull()?.closeTimeMillis
@@ -283,7 +284,8 @@ fun AfaGoldScreen(
             evaluation = initialSignalEvaluation,
             quote = analysisQuote,
             latestCandleCloseTimeMillis = latestCandleCloseTime,
-            nowMillis = analysisNowMillis
+            nowMillis = analysisNowMillis,
+            expectedSymbol = bridgeConfig?.symbol ?: "XAUUSD"
         )
     }
     val historyStore = remember(context) {
