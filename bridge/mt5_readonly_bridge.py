@@ -96,7 +96,7 @@ class Handler(BaseHTTPRequestHandler):
                         if since_ms < now_ms - 60000 or since_ms > now_ms + 1000 or not 1 <= limit <= 500:
                             raise ValueError("tick query out of bounds")
                         from datetime import datetime
-                        ticks = mt5.copy_ticks_from(symbol, datetime.fromtimestamp(since_ms / 1000.0), limit, mt5.COPY_TICKS_ALL)
+                        ticks = mt5.copy_ticks_from(symbol, datetime.fromtimestamp(since_ms / 1000.0), mt5.COPY_TICKS_ALL, limit)
                         if ticks is None:
                             self.reply(503, {"connected": False, "error": "ticks_unavailable"})
                             return
