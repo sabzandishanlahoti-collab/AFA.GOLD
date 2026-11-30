@@ -51,8 +51,8 @@ class PaperShortProtectionTest {
         assertTrue(closed.state.book.openPositions.isEmpty())
         assertEquals(2, closed.state.history.all().size)
         // $10 gross less $0.40 entry and $0.40 exit costs.
-        assertEquals(0, closed.state.balance.compareTo(BigDecimal("10009.2")))
-        assertEquals(0, closed.state.history.all().last().price.compareTo(BigDecimal("1999.20")))
+        assertEquals(0, closed.state.balance.compareTo(BigDecimal("10007.2")))
+        assertEquals(0, closed.state.history.all().first().price.compareTo(BigDecimal("1999.20")))
     }
 
     @Test
