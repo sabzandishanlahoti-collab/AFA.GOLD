@@ -31,9 +31,22 @@ class ReadOnlyHttpTickDataPort(
         require(symbol.isNotBlank() && symbol.length <= 32)
         var since = System.currentTimeMillis() - 3_000L
         val seen = LinkedHashSet<String>()
+        var retryDelay = pollMillis
         while (true) {
-            val payload = fetch(symbol, since)
-            val ticks = payload.optJSONArray("ticks") ?: throw IllegalStateException("Tick payload missing.")
+            val payload = try {
+                fetch(symbol, since).also { json ->
+                    require(json.optJSONArray("ticks") != null) { "Tick payload missing." }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // Recover from temporary bridge/network outages without ending the stream.
+                delay(retryDelay)
+                retryDelay = (retryDelay * 2).coerceAtMost(5_000L)
+                continue
+            }
+            retryDelay = pollMillis
+            val ticks = payload.optJSONArray("ticks") ?: continue
             for (i in 0 until ticks.length()) {
                 val item = ticks.optJSONObject(i) ?: continue
                 val stamp = item.optLong("timestampMillis", 0L)
