@@ -60,6 +60,19 @@ class MarketDataPipelineTest {
     }
 
     @Test
+    fun configuredBrokerSuffixIsAcceptedByQuotePipeline() {
+        val brokerSymbol = "XAUUSD.a"
+        val brokerPipeline = MarketDataPipeline(expectedSymbol = brokerSymbol)
+        val state = brokerPipeline.evaluate(
+            Quote(brokerSymbol, 2700.10, 2700.35, now),
+            now
+        )
+
+        assertTrue(state is MarketDataState.Live)
+        assertEquals(brokerSymbol, (state as MarketDataState.Live).symbol)
+    }
+
+    @Test
     fun invalidSymbolNeverBecomesLive() {
         val state = pipeline.evaluate(Quote("EURUSD", 1.08, 1.081, now), now)
         assertEquals(
