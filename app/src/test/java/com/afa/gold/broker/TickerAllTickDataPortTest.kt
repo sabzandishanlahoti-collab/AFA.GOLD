@@ -12,6 +12,7 @@ class TickerAllTickDataPortTest {
         )
         requireNotNull(tick)
         assertEquals(2000.1, tick.price, 0.000001)
+        assertEquals(2000.3, tick.ask ?: 0.0, 0.000001)
         assertEquals(0.0, tick.volume, 0.0)
         assertEquals(TickPriceBasis.BID, tick.priceBasis)
     }
