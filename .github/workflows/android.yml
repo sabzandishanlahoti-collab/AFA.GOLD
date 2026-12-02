@@ -2,9 +2,11 @@ name: AFA GOLD Android Tests
 on:
   push:
     branches: [ main ]
+  pull_request:
+    branches: [ main ]
   workflow_dispatch:
 concurrency:
-  group: afa-gold-android-build
+  group: afa-gold-android-build-${{ github.ref }}
   cancel-in-progress: true
 permissions:
   contents: read
@@ -36,13 +38,23 @@ jobs:
       - name: Run server security primitive tests
         working-directory: server
         run: go test -race ./...
-      - name: Run debug unit tests
-        run: gradle testDebugUnitTest
+      - name: Run debug unit tests and assemble demo APK
+        id: android_build
+        run: gradle testDebugUnitTest assembleDebug
       - name: Upload unit test reports
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: AFA-GOLD-unit-test-reports
           path: app/build/test-results/testDebugUnitTest/*.xml
           if-no-files-found: warn
+          retention-days: 14
+      - name: Upload AFA GOLD demo APK
+        if: always() && steps.android_build.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: AFA-GOLD-demo-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
           retention-days: 14
